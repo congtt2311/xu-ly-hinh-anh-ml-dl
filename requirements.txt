@@ -7,6 +7,8 @@ tqdm
 streamlit
 torch>=2.1
 basicsr
+scikit-learn
+joblib
 pandas
 matplotlib
 matplotlib

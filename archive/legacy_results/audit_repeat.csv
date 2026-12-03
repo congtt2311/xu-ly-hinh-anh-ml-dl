@@ -1,0 +1,2 @@
+model,sequence,filename,psnr_db,ssim,inference_ms
+wiener,GOPR0384_11_00,000001.png,22.549485271800968,0.600903332233429,936.344499932602

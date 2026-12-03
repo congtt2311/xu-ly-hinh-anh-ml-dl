@@ -1,486 +1,114 @@
+"""Streamlit interface for NAFNet restoration and Random Forest blur analysis."""
 
-import os
+from __future__ import annotations
+
 import io
 import time
-import tempfile
+from pathlib import Path
 
-import cv2
 import numpy as np
-import pandas as pd
 import streamlit as st
 import torch
+from PIL import Image
 
-from PIL import Image, ImageDraw, ImageFont, ImageOps
-
-from config import CHECKPOINT_PATH, WIENER_SIZE
-from src.inference import load_model, restore_image
-from src.metrics import evaluate_metrics
+from config import NAFNET_CHECKPOINT_PATH, RANDOM_FOREST_CHECKPOINT_PATH
+from scripts.evaluate_deblurring import image_metrics, load_nafnet, predict_nafnet
+from src.blur_classifier import load_blur_classifier, predict_blur_severity
 
 
-st.set_page_config(
-    page_title="CNN + Wiener Filter",
-    page_icon="🖼️",
-    layout="wide"
+st.set_page_config(page_title="GoPro Image Deblurring", page_icon="🖼️", layout="wide")
+st.title("Khử mờ ảnh GoPro")
+st.write(
+    "NAFNet khôi phục ảnh bị mờ; Random Forest ước lượng mức độ mờ nhẹ, "
+    "trung bình hoặc nặng."
 )
 
 
 @st.cache_resource
-def get_model(checkpoint_mtime=None):
-    device = torch.device(
-        "cuda" if torch.cuda.is_available() else "cpu"
-    )
-
-    model_path = CHECKPOINT_PATH / "best_model.pth"
-
-    if model_path.is_file():
-        model, wiener_size = load_model(model_path, device)
-    else:
-        model, wiener_size = None, WIENER_SIZE
-
-    return model, wiener_size, device
-
-
-def read_uploaded_image(uploaded_file):
-    image = Image.open(uploaded_file).convert("RGB")
-    return np.array(image)
-
-
-def image_to_bytes(image):
-    image = np.clip(
-        image * 255.0,
-        0,
-        255
-    ).astype(np.uint8)
-
-    buffer = io.BytesIO()
-
-    Image.fromarray(image).save(
-        buffer,
-        format="PNG"
-    )
-
-    return buffer.getvalue()
-
-
-def create_comparison_image(images, labels):
-
-    tile_width = 600
-    tile_height = 400
-    title_height = 50
-    margin = 20
-
-    canvas_width = tile_width * 2 + margin * 3
-
-    canvas_height = (
-        (tile_height + title_height) * 2
-        + margin * 3
-    )
-
-    canvas = Image.new(
-        "RGB",
-        (canvas_width, canvas_height),
-        "white"
-    )
-
-    draw = ImageDraw.Draw(canvas)
-
-    try:
-        font = ImageFont.truetype(
-            "arial.ttf",
-            24
-        )
-    except OSError:
-        font = ImageFont.load_default()
-
-    positions = [
-        (margin, margin),
-        (tile_width + margin * 2, margin),
-        (margin, tile_height + title_height + margin * 2),
-        (
-            tile_width + margin * 2,
-            tile_height + title_height + margin * 2
-        )
-    ]
-
-    for image_array, label, position in zip(
-        images,
-        labels,
-        positions
-    ):
-
-        image_array = np.clip(
-            image_array * 255.0,
-            0,
-            255
-        ).astype(np.uint8)
-
-        image = Image.fromarray(
-            image_array
-        ).convert("RGB")
-
-        image = ImageOps.contain(
-            image,
-            (tile_width, tile_height)
-        )
-
-        x, y = position
-
-        draw.text(
-            (x, y),
-            label,
-            fill="black",
-            font=font
-        )
-
-        image_x = (
-            x + (tile_width - image.width) // 2
-        )
-
-        image_y = y + title_height
-
-        canvas.paste(
-            image,
-            (image_x, image_y)
-        )
-
-    return canvas
-
-
-def calculate_image_metrics(
-    original,
-    wiener_image,
-    restored,
-    sharp
-):
-
-    blur_metrics = evaluate_metrics(
-        original,
-        sharp
-    )
-
-    wiener_metrics = evaluate_metrics(
-        wiener_image,
-        sharp
-    )
-
-    restored_metrics = evaluate_metrics(
-        restored,
-        sharp
-    )
-
-    return (
-        blur_metrics,
-        wiener_metrics,
-        restored_metrics
+def get_nafnet(checkpoint_path: str, checkpoint_mtime: float, device_name: str):
+    return load_nafnet(
+        Path(checkpoint_path),
+        torch.device(device_name),
     )
 
 
-st.title("CNN + Wiener Filter")
-
-st.subheader(
-    "GoPro Large Image Deblurring System"
-)
-
-st.write(
-    "Ứng dụng khôi phục ảnh bị nhòe bằng cách kết hợp "
-    "Wiener Filter và Convolutional Neural Network."
-)
-
-st.divider()
+@st.cache_resource
+def get_random_forest(checkpoint_path: str, checkpoint_mtime: float):
+    return load_blur_classifier(checkpoint_path)
 
 
-checkpoint_path = CHECKPOINT_PATH / "best_model.pth"
-
-if not checkpoint_path.exists():
+if not NAFNET_CHECKPOINT_PATH.is_file():
     st.warning(
-        "Chưa có checkpoint CNN. Ứng dụng vẫn chạy Wiener Filter; "
-        "hãy huấn luyện mô hình để bật CNN + Wiener."
+        "Chưa có checkpoint NAFNet. Huấn luyện bằng "
+        "`python scripts\\train_nafnet.py` trước khi khử mờ."
     )
-
+if not RANDOM_FOREST_CHECKPOINT_PATH.is_file():
+    st.info(
+        "Chưa có checkpoint Random Forest. Có thể huấn luyện bằng "
+        "`python scripts\\train_blur_classifier.py`; app vẫn chạy NAFNet."
+    )
 
 uploaded_blur = st.file_uploader(
-    "Chọn ảnh bị nhòe (Blur Image)",
-    type=["png", "jpg", "jpeg"]
+    "Chọn ảnh RGB bị mờ", type=("png", "jpg", "jpeg")
 )
-
 uploaded_sharp = st.file_uploader(
-    "Chọn ảnh Sharp chuẩn để đánh giá (không bắt buộc)",
-    type=["png", "jpg", "jpeg"],
-    key="sharp"
+    "Ảnh rõ tham chiếu để tính PSNR/SSIM (không bắt buộc)",
+    type=("png", "jpg", "jpeg"),
 )
-
 
 if st.button(
-    "Khôi phục ảnh",
+    "Khử mờ bằng NAFNet",
     type="primary",
-    disabled=uploaded_blur is None
+    disabled=uploaded_blur is None or not NAFNET_CHECKPOINT_PATH.is_file(),
 ):
+    with Image.open(uploaded_blur) as source:
+        blur_image = np.asarray(source.convert("RGB"), dtype=np.float32) / 255.0
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    model = get_nafnet(
+        str(NAFNET_CHECKPOINT_PATH),
+        NAFNET_CHECKPOINT_PATH.stat().st_mtime,
+        device.type,
+    )
 
-    temp_path = None
+    start = time.perf_counter()
+    restored = predict_nafnet(model, blur_image, device)
+    elapsed = time.perf_counter() - start
 
-    try:
+    blur_column, restored_column = st.columns(2)
+    blur_column.image(blur_image, caption="Ảnh mờ đầu vào", use_container_width=True)
+    restored_column.image(
+        restored, caption="Ảnh khôi phục NAFNet", use_container_width=True
+    )
+    st.write(f"**Thiết bị:** {device} · **Thời gian:** {elapsed:.3f} giây")
 
-        blur_array = read_uploaded_image(
-            uploaded_blur
+    if RANDOM_FOREST_CHECKPOINT_PATH.is_file():
+        classifier = get_random_forest(
+            str(RANDOM_FOREST_CHECKPOINT_PATH),
+            RANDOM_FOREST_CHECKPOINT_PATH.stat().st_mtime,
         )
+        level, confidence = predict_blur_severity(blur_image, classifier)
+        st.metric("Mức độ mờ (Random Forest)", level)
+        st.caption(f"Độ tin cậy dự đoán: {confidence:.1%}")
 
-        with tempfile.NamedTemporaryFile(
-            suffix=".png",
-            delete=False
-        ) as temp_file:
+    if uploaded_sharp is not None:
+        with Image.open(uploaded_sharp) as source:
+            sharp_image = np.asarray(source.convert("RGB"), dtype=np.float32) / 255.0
+        if sharp_image.shape != restored.shape:
+            st.error("Ảnh tham chiếu và ảnh khôi phục phải có cùng kích thước.")
+        else:
+            psnr, ssim = image_metrics(restored, sharp_image)
+            metric_columns = st.columns(2)
+            metric_columns[0].metric("PSNR", f"{psnr:.3f} dB")
+            metric_columns[1].metric("SSIM", f"{ssim:.4f}")
+            st.image(sharp_image, caption="Ảnh rõ tham chiếu", use_container_width=True)
 
-            temp_path = temp_file.name
-
-        Image.fromarray(
-            blur_array
-        ).save(temp_path)
-
-        checkpoint_mtime = (
-            checkpoint_path.stat().st_mtime if checkpoint_path.is_file() else None
-        )
-        model, wiener_size, device = get_model(checkpoint_mtime)
-
-        with st.spinner("Đang khôi phục ảnh..."):
-
-            start_time = time.time()
-
-            original, wiener_image, restored = restore_image(
-                temp_path,
-                model,
-                device,
-                wiener_size
-            )
-
-            processing_time = time.time() - start_time
-
-        restored_label = "CNN + Wiener" if model is not None else "Wiener (fallback)"
-        st.success(
-            "Khôi phục ảnh thành công!"
-        )
-
-        st.write(
-            f"**Thiết bị:** {device} | "
-            f"**Thời gian xử lý:** {processing_time:.3f} giây"
-        )
-
-        st.subheader("Kết quả khôi phục ảnh")
-
-        image_columns = st.columns(3 if model is not None else 2)
-
-        with image_columns[0]:
-
-            st.image(
-                original,
-                caption="Blur - Ảnh đầu vào",
-                use_container_width=True
-            )
-
-        with image_columns[1]:
-
-            st.image(
-                wiener_image,
-                caption="Wiener Filter",
-                use_container_width=True
-            )
-
-        if model is not None:
-            with image_columns[2]:
-                st.image(
-                    restored,
-                    caption=restored_label,
-                    use_container_width=True
-                )
-
-        st.download_button(
-            label="Tải ảnh đã khôi phục",
-            data=image_to_bytes(restored),
-            file_name="cnn_wiener_restored.png",
-            mime="image/png"
-        )
-
-        if uploaded_sharp is not None:
-
-            sharp_array = read_uploaded_image(
-                uploaded_sharp
-            )
-
-            if sharp_array.shape[:2] != restored.shape[:2]:
-
-                sharp_array = cv2.resize(
-                    sharp_array,
-                    (
-                        restored.shape[1],
-                        restored.shape[0]
-                    ),
-                    interpolation=cv2.INTER_AREA
-                )
-
-            sharp_array = (
-                sharp_array.astype(np.float32) / 255.0
-            )
-
-            (
-                blur_metrics,
-                wiener_metrics,
-                restored_metrics
-            ) = calculate_image_metrics(
-                original,
-                wiener_image,
-                restored,
-                sharp_array
-            )
-
-            st.divider()
-
-            st.subheader("Đánh giá chất lượng ảnh")
-            metric_columns = st.columns(3 if model is not None else 2)
-
-            with metric_columns[0]:
-
-                st.metric(
-                    "Blur PSNR",
-                    f"{blur_metrics['PSNR']:.4f} dB"
-                )
-
-                st.metric(
-                    "Blur SSIM",
-                    f"{blur_metrics['SSIM']:.4f}"
-                )
-
-            with metric_columns[1]:
-
-                st.metric(
-                    "Wiener PSNR",
-                    f"{wiener_metrics['PSNR']:.4f} dB"
-                )
-
-                st.metric(
-                    "Wiener SSIM",
-                    f"{wiener_metrics['SSIM']:.4f}"
-                )
-
-            if model is not None:
-                with metric_columns[2]:
-                    st.metric(
-                        "CNN + Wiener PSNR",
-                        f"{restored_metrics['PSNR']:.4f} dB"
-                    )
-                    st.metric(
-                        "CNN + Wiener SSIM",
-                        f"{restored_metrics['SSIM']:.4f}"
-                    )
-
-            st.divider()
-
-            st.subheader(
-                "Ảnh Sharp chuẩn"
-            )
-
-            st.image(
-                sharp_array,
-                caption="Sharp - Ground Truth",
-                use_container_width=True
-            )
-
-            comparison_images = [original, wiener_image]
-            comparison_labels = ["1. Blur", "2. Wiener Filter"]
-            if model is not None:
-                comparison_images.append(restored)
-                comparison_labels.append("3. CNN + Wiener")
-            comparison_images.append(sharp_array)
-            comparison_labels.append("Sharp Ground Truth")
-            comparison_image = create_comparison_image(
-                comparison_images,
-                comparison_labels
-            )
-
-            st.divider()
-
-            st.subheader(
-                "So sánh kết quả 4 phương pháp"
-            )
-
-            st.image(
-                comparison_image,
-                use_container_width=True
-            )
-
-            comparison_buffer = io.BytesIO()
-
-            comparison_image.save(
-                comparison_buffer,
-                format="PNG"
-            )
-
-            st.download_button(
-                label="Tải ảnh so sánh 4 phương pháp",
-                data=comparison_buffer.getvalue(),
-                file_name="image_comparison.png",
-                mime="image/png"
-            )
-
-            st.divider()
-
-            st.subheader(
-                "Biểu đồ so sánh chất lượng"
-            )
-
-            chart_data = pd.DataFrame(
-                {
-                    "PSNR (dB)": [
-                        float(blur_metrics["PSNR"]),
-                        float(wiener_metrics["PSNR"]),
-                        float(restored_metrics["PSNR"])
-                    ],
-                    "SSIM": [
-                        float(blur_metrics["SSIM"]),
-                        float(wiener_metrics["SSIM"]),
-                        float(restored_metrics["SSIM"])
-                    ]
-                },
-                index=[
-                    "Blur",
-                    "Wiener",
-                    restored_label
-                ]
-            )
-            if model is None:
-                chart_data = chart_data.iloc[:2]
-
-            chart_col1, chart_col2 = st.columns(2)
-
-            with chart_col1:
-
-                st.write("PSNR (dB)")
-
-                st.bar_chart(
-                    chart_data["PSNR (dB)"]
-                )
-
-            with chart_col2:
-
-                st.write("SSIM")
-
-                st.bar_chart(
-                    chart_data["SSIM"]
-                )
-
-    except Exception as error:
-
-        st.error(
-            f"Có lỗi xảy ra: {error}"
-        )
-
-    finally:
-
-        if temp_path and os.path.exists(temp_path):
-
-            os.remove(temp_path)
-
-
-st.divider()
-
-st.caption(
-    "CNN + Wiener Filter | GoPro Large Dataset | "
-    "PyTorch | OpenCV | Streamlit"
-)
+    buffer = io.BytesIO()
+    Image.fromarray(np.round(np.clip(restored, 0, 1) * 255).astype(np.uint8)).save(
+        buffer, format="PNG"
+    )
+    st.download_button(
+        "Tải ảnh đã khử mờ",
+        data=buffer.getvalue(),
+        file_name="nafnet_restored.png",
+        mime="image/png",
+    )

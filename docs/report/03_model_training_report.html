@@ -48,6 +48,11 @@ pre{overflow-x:auto;padding:14px;border-radius:10px;background:#0f172a;color:#e2
 .chart-value{fill:#0f172a;font-size:13px;font-weight:600}
 .bar-track{fill:#e8eef8}
 .bar{fill:var(--blue)}
+.sample-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.sample-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sample-pair figure{margin:0;min-width:0}
+.sample-pair img{display:block;width:100%;height:auto;border-radius:8px}
+.sample-pair figcaption{margin-top:5px;color:var(--muted);font-size:13px}
 .footer{padding:20px 4px;color:var(--muted);font-size:12px}
 @media(max-width:700px){.layout{margin:14px auto;padding:0 12px}.topbar{align-items:flex-start;flex-direction:column}.hero{padding:25px 21px}section,.panel{padding:17px}}
 @media print{body{background:white}.layout{margin:0 auto}section,.panel{break-inside:avoid;box-shadow:none}}
@@ -63,7 +68,7 @@ pre{overflow-x:auto;padding:14px;border-radius:10px;background:#0f172a;color:#e2
 <a href="04_model_evaluation_report.html" class="">Đánh giá</a></nav></div>
 <header class="hero"><span class="eyebrow">03 · MODEL TRAINING REPORT</span>
     <h1>Huấn luyện mô hình chính: NAFNet</h1>
-    <p>Cấu hình dưới đây lấy từ lệnh huấn luyện NAFNet của dự án; Wiener và DeblurGAN là mô hình so sánh, không phải mô hình chính.</p>
+    <p>NAFNet được huấn luyện để khử mờ; Random Forest học phân loại ba mức độ mờ từ đặc trưng ảnh.</p>
   </header>
   <section><h2>Kiến trúc NAFNet</h2>
     <div class="grid">
@@ -90,12 +95,18 @@ pre{overflow-x:auto;padding:14px;border-radius:10px;background:#0f172a;color:#e2
     <p class="note ">Chưa có checkpoint NAFNet tại D:\ĐỒ ÁN XLHA\weights\NAFNet-GoPro-width32.pth; mô hình chính chưa được xác nhận đã huấn luyện.</p>
     <p>Đường dẫn mặc định: <code>weights/NAFNet-GoPro-width32.pth</code>.</p>
   </section>
+  <section><h2>Random Forest</h2>
+    <p>300 cây quyết định, trọng số lớp cân bằng và seed 42. Nhãn mức độ mờ được tạo từ MSE giữa ảnh blur/sharp; ngưỡng phân loại lấy từ tập train.</p>
+    <p>Đường dẫn checkpoint: <code>checkpoints/random_forest_blur_classifier.joblib</code>.
+    Đã tìm thấy checkpoint.</p>
+  </section>
   <section><h2>Lệnh chạy</h2>
     <pre>python scripts/train_nafnet.py --epochs 100 --device auto
+python scripts/train_blur_classifier.py
 python scripts/evaluate_deblurring.py --method both</pre>
-    <p class="muted">Đây là lệnh hướng dẫn; báo cáo không khẳng định huấn luyện đã chạy nếu không tìm thấy checkpoint.</p>
+    <p class="muted">Lệnh hướng dẫn; checkpoint và kết quả chỉ được xác nhận khi file thực tế tồn tại.</p>
   </section>
-  <footer class="footer">Báo cáo dự án xử lý ảnh · Tạo ngày 11/11/2026</footer>
+  <footer class="footer">Báo cáo dự án xử lý ảnh · Tạo ngày 03/12/2026</footer>
 </main>
 </body>
 </html>

@@ -1,0 +1,2 @@
+model,images,mean_psnr_db,mean_ssim,mean_inference_ms,accuracy,macro_f1
+random_forest,1111,,,188.71711539674607,0.5994599459945995,0.5971389073847053

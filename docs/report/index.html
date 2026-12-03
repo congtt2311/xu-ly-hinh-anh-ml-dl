@@ -48,6 +48,11 @@ pre{overflow-x:auto;padding:14px;border-radius:10px;background:#0f172a;color:#e2
 .chart-value{fill:#0f172a;font-size:13px;font-weight:600}
 .bar-track{fill:#e8eef8}
 .bar{fill:var(--blue)}
+.sample-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.sample-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sample-pair figure{margin:0;min-width:0}
+.sample-pair img{display:block;width:100%;height:auto;border-radius:8px}
+.sample-pair figcaption{margin-top:5px;color:var(--muted);font-size:13px}
 .footer{padding:20px 4px;color:var(--muted);font-size:12px}
 @media(max-width:700px){.layout{margin:14px auto;padding:0 12px}.topbar{align-items:flex-start;flex-direction:column}.hero{padding:25px 21px}section,.panel{padding:17px}}
 @media print{body{background:white}.layout{margin:0 auto}section,.panel{break-inside:avoid;box-shadow:none}}
@@ -63,20 +68,19 @@ pre{overflow-x:auto;padding:14px;border-radius:10px;background:#0f172a;color:#e2
 <a href="04_model_evaluation_report.html" class="">Đánh giá</a></nav></div>
 <header class="hero"><span class="eyebrow">MÔ HÌNH CHÍNH · DEEP LEARNING</span>
     <h1>NAFNet — khôi phục ảnh mờ GoPro</h1>
-    <p>NAFNet là mô hình trọng tâm của đồ án. Wiener Filter và DeblurGAN được sử dụng làm hai mốc so sánh.</p>
+    <p>NAFNet khôi phục ảnh mờ; Random Forest phân loại mức độ mờ qua các đặc trưng ảnh.</p>
     <div class="pills"><span class="pill">GoPro Large</span>
-      <span class="pill">NAFNet · mô hình chính</span>
-      <span class="pill">Wiener + DeblurGAN · baseline</span>
-      <span class="pill">PSNR · SSIM</span></div>
+      <span class="pill">NAFNet · khử mờ</span>
+      <span class="pill">Random Forest · phân loại mức độ mờ</span>
+      <span class="pill">PSNR · SSIM · Macro F1</span></div>
   </header>
-  <section><h2>Vai trò mô hình</h2>
+  <section><h2>Vai trò thuật toán</h2>
     <div class="grid">
-      <div class="stat"><strong>NAFNet</strong><span>mô hình chính cần huấn luyện và đánh giá</span></div>
-      <div class="stat"><strong>Wiener</strong><span>baseline xử lý ảnh cổ điển</span></div>
-      <div class="stat"><strong>DeblurGAN</strong><span>baseline học sâu để so sánh</span></div>
+      <div class="stat"><strong>NAFNet</strong><span>khôi phục ảnh mờ thành ảnh nét</span></div>
+      <div class="stat"><strong>Random Forest</strong><span>phân loại mức độ mờ nhẹ, vừa hoặc nặng</span></div>
     </div>
     <p class="note ">
-      Chưa có checkpoint NAFNet; báo cáo không xem kết quả của CNN + Wiener là kết quả NAFNet.
+      Chưa tìm thấy đầy đủ checkpoint; chỉ hiển thị kết quả của thuật toán đã được đánh giá.
     </p>
   </section>
   <section><h2>Dữ liệu dự án</h2>
@@ -89,11 +93,11 @@ pre{overflow-x:auto;padding:14px;border-radius:10px;background:#0f172a;color:#e2
   </section>
   <section><h2>Các phần trình bày</h2><div class="grid">
     <a class="link-card" href="01_data_report.html"><b>01 · Dữ liệu</b><span>GoPro, ghép cặp ảnh và chia tập.</span></a>
-    <a class="link-card" href="02_feature_pipeline_report.html"><b>02 · NAFNet pipeline</b><span>Luồng xử lý của mô hình chính.</span></a>
-    <a class="link-card" href="03_model_training_report.html"><b>03 · Huấn luyện NAFNet</b><span>Kiến trúc, cấu hình và checkpoint.</span></a>
-    <a class="link-card" href="04_model_evaluation_report.html"><b>04 · Đánh giá</b><span>NAFNet so với Wiener và DeblurGAN.</span></a>
+    <a class="link-card" href="02_feature_pipeline_report.html"><b>02 · Pipeline</b><span>Khôi phục ảnh và phân loại độ mờ.</span></a>
+    <a class="link-card" href="03_model_training_report.html"><b>03 · Huấn luyện</b><span>NAFNet và Random Forest.</span></a>
+    <a class="link-card" href="04_model_evaluation_report.html"><b>04 · Đánh giá</b><span>Chỉ số khôi phục và phân loại.</span></a>
   </div></section>
-  <footer class="footer">Báo cáo dự án xử lý ảnh · Tạo ngày 11/11/2026</footer>
+  <footer class="footer">Báo cáo dự án xử lý ảnh · Tạo ngày 03/12/2026</footer>
 </main>
 </body>
 </html>

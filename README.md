@@ -1,126 +1,121 @@
-# GoPro Motion Deblurring
+# GoPro Motion Deblurring and Blur Classification
 
-NAFNet is the primary model for restoring motion-blurred images. Wiener Filter
-and DeblurGAN are comparison baselines. The project includes GoPro data
-preparation, model training and evaluation, a Streamlit app, and HTML reports.
+Đồ án dùng **NAFNet** để khôi phục ảnh mờ chuyển động và **Random Forest** để phân loại mức độ mờ (nhẹ, trung bình, nặng). Random Forest chỉ phân loại, không thay thế bước khử mờ của NAFNet.
 
-## 1. Dataset
+## 1. Dữ liệu
 
-Extract GoPro Large under `data/raw/GOPRO_Large/`. The project manifest contains
-3,214 aligned blur/sharp pairs:
+Giải nén GoPro Large vào `data/raw/GOPRO_Large/`. Manifest dự án có 3.214 cặp ảnh blur/sharp:
 
-| Split | Pairs |
+| Split | Số cặp |
 |---|---:|
-| Train | 1,923 |
+| Train | 1.923 |
 | Validation | 180 |
-| Test | 1,111 |
+| Test | 1.111 |
 
-Create or refresh the manifest with:
+Tạo hoặc cập nhật manifest:
 
 ```powershell
 python data\scripts\prepare_gopro.py
 ```
 
-The script writes `data/processed/gopro_manifest.csv`. Keep the test split
-separate from training.
+Tập test được giữ riêng, không dùng để huấn luyện.
 
-## 2. Models and Evaluation
+## 2. Thuật toán và đánh giá
 
-- **NAFNet:** primary deep-learning model, trained on GoPro.
-- **Wiener Filter:** classical image-processing baseline.
-- **DeblurGAN:** deep-learning baseline.
+- **NAFNet (Deep Learning):** khôi phục ảnh; đánh giá bằng PSNR, SSIM và thời gian suy luận.
+- **Random Forest (Machine Learning):** phân loại ba mức độ mờ từ đặc trưng ảnh; đánh giá bằng accuracy, Macro-F1 và thời gian suy luận.
 
-Models are compared on the same GoPro test images using PSNR, SSIM, and
-inference time. NAFNet and DeblurGAN require their respective trained
-checkpoints before they can be evaluated.
+Nhãn Random Forest được tạo tự động từ MSE của từng cặp blur/sharp. Ngưỡng phân loại được tính từ train; nhãn này là proxy, không phải đánh giá chủ quan của con người.
 
-## 3. Project Structure
+## 3. Cấu trúc dự án
 
 ```text
 .
-├── app.py                         # Streamlit image-restoration app
+├── app.py
+├── config.py
+├── generate_report.py
+├── requirements.txt
 ├── data/
-│   ├── raw/GOPRO_Large/           # Extracted dataset (not tracked by Git)
-│   ├── processed/                 # Dataset manifests
-│   └── scripts/                   # Dataset preparation and analysis
+│   ├── raw/GOPRO_Large/           # Dataset gốc, không đưa lên Git
+│   ├── processed/                 # Manifest
+│   └── scripts/                   # Chuẩn bị dữ liệu và EDA
 ├── docs/
-│   ├── description/               # Project and algorithm documentation
-│   ├── images/                    # Evaluation charts
-│   └── report/                    # Multi-page HTML report
-├── models/algorithms/             # Wiener Filter, NAFNet, and DeblurGAN
-├── outputs/                       # Existing evaluation CSV and charts
-├── results/                       # Generated demo and evaluation outputs
-├── scripts/                       # GoPro training and comparison evaluation
-├── src/                           # Shared data, inference, and metric utilities
-├── train.py                       # Supporting CNN training pipeline
-├── evaluate.py                    # Supporting CNN evaluation pipeline
-├── generate_report.py             # HTML report generator
-└── xu-ly-hinh-anh-ml-dl/           # Additional ML/DL experiment code
+│   ├── description/               # Đặc tả, thiết kế và tài liệu thuật toán
+│   ├── images/                    # Biểu đồ và confusion matrix
+│   └── report/                    # Báo cáo HTML
+├── models/
+│   └── algorithms/                # NAFNet.py và Random_Forest.py
+├── scripts/
+│   ├── gopro_dataset.py
+│   ├── train_nafnet.py
+│   ├── train_blur_classifier.py
+│   ├── evaluate_deblurring.py
+│   └── visualize.py
+├── src/
+│   ├── blur_classifier.py
+│   ├── metrics.py
+│   └── report.py
+├── tests/
+├── checkpoints/                   # Checkpoint Random Forest
+├── weights/                       # Checkpoint NAFNet
+├── results/                       # Kết quả hiện tại, tạo khi chạy
+└── archive/                       # Đồ án và kết quả thí nghiệm cũ
 ```
 
-## 4. Installation
-
-From the repository root, install the dependencies:
+## 4. Cài đặt
 
 ```powershell
 python -m pip install -r requirements.txt
 ```
 
-NAFNet uses BasicSR's NAFNet implementation, included in `requirements.txt`.
-If BasicSR cannot be installed in the current Python/PyTorch environment,
-create a compatible environment before training or evaluating NAFNet.
+BasicSR hiện tương thích với đường huấn luyện NAFNet trên Python 3.10–3.12. Chọn bản PyTorch phù hợp với CPU/GPU.
 
-## 5. Train NAFNet
-
-After preparing the GoPro manifest, train NAFNet with:
+## 5. Huấn luyện
 
 ```powershell
 python scripts\train_nafnet.py --epochs 100 --device auto
+python scripts\train_blur_classifier.py
 ```
 
-The best checkpoint is saved to `weights/NAFNet-GoPro-width32.pth`. Training
-may take substantial time and memory; adjust `--batch-size` and `--crop-size`
-to suit the available hardware.
+Checkpoint mặc định:
 
-## 6. Demo and Model Comparison
+- NAFNet: `weights/NAFNet-GoPro-width32.pth`
+- Random Forest: `checkpoints/random_forest_blur_classifier.joblib`
 
-Launch the interactive app:
+## 6. Đánh giá và demo
 
-```powershell
-python -m streamlit run app.py
-```
-
-The current Streamlit app is the older CNN + Wiener pipeline; it is not the
-NAFNet demo. Use the script below to view NAFNet or baseline outputs.
-
-Create a quick visual demo using three GoPro test images and the Wiener
-baseline:
-
-```powershell
-python scripts\evaluate_deblurring.py --demo
-```
-
-The HTML gallery and comparison images are saved under `results/demo/`.
-
-After training NAFNet and DeblurGAN, evaluate all three methods:
+Đánh giá cả hai thuật toán trên cùng tập test:
 
 ```powershell
 python scripts\evaluate_deblurring.py --method both
 ```
 
-Use `--method nafnet`, `--method deblurgan`, or `--method wiener` to run a
-single method. Evaluation results are written under `results/`.
+Chọn riêng một thuật toán với `--method nafnet` hoặc `--method random_forest`. Chạy demo gallery ba ảnh:
 
-## 7. HTML Report
+```powershell
+python scripts\evaluate_deblurring.py --method both --demo --limit 3
+```
 
-Generate the multi-page report in `docs/report/`:
+Kết quả nằm trong `results/gopro_test_metrics.csv` và `results/gopro_test_metrics_summary.csv`. PSNR/SSIM chỉ có ý nghĩa cho NAFNet; accuracy/Macro-F1 chỉ có ý nghĩa cho Random Forest.
+
+Tạo confusion matrix và báo cáo theo lớp:
+
+```powershell
+python scripts\visualize.py
+```
+
+Chạy ứng dụng Streamlit:
+
+```powershell
+streamlit run app.py
+```
+
+## 7. Báo cáo
+
+Sinh lại báo cáo HTML:
 
 ```powershell
 python generate_report.py
 ```
 
-Open `docs/report/index.html` in a browser. The report distinguishes NAFNet
-from the Wiener and DeblurGAN baselines; missing checkpoints or evaluation
-results are reported as not evaluated. The legacy `outputs/evaluation_results.csv`
-contains CNN + Wiener experiment data and should not be interpreted as NAFNet
-results.
+Mở `docs/report/index.html`. Báo cáo chỉ hiển thị kết quả của NAFNet và Random Forest. Dữ liệu cũ được lưu riêng trong `archive/`.

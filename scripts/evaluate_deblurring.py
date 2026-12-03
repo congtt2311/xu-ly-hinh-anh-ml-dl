@@ -1,4 +1,4 @@
-"""Compare Wiener, NAFNet, and DeblurGAN on the same GoPro test images."""
+"""Evaluate NAFNet restoration and Random Forest blur classification on GoPro."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from typing import Any
 import numpy as np
 import torch
 from PIL import Image
+from sklearn.metrics import accuracy_score, f1_score
 
 try:
     from skimage.metrics import structural_similarity
@@ -50,17 +51,23 @@ ROOT = Path(__file__).resolve().parents[1]
 if __package__ in (None, ""):
     sys.path.insert(0, str(ROOT))
 
-from models.algorithms.DeblurGAN import Generator
-from models.algorithms.Wiener_Filter import WienerFilter
+from config import RESULTS_PATH
 from scripts.gopro_dataset import GoProDeblurDataset
+from src.blur_classifier import (
+    BLUR_LEVELS,
+    degradation_score,
+    load_blur_classifier,
+    predict_blur_severity,
+    severity_labels,
+)
 
 
 DEFAULT_NAFNET_CHECKPOINT = ROOT / "weights" / "NAFNet-GoPro-width32.pth"
-DEFAULT_DEBLURGAN_CHECKPOINT = (
-    ROOT / "models" / "saved_models" / "deblurgan" / "G_latest.pth"
+DEFAULT_RF_CHECKPOINT = (
+    ROOT / "checkpoints" / "random_forest_blur_classifier.joblib"
 )
-DEFAULT_OUTPUT = ROOT / "results" / "gopro_test_metrics.csv"
-DEFAULT_DEMO_OUTPUT = ROOT / "results" / "demo"
+DEFAULT_OUTPUT = RESULTS_PATH / "gopro_test_metrics.csv"
+DEFAULT_DEMO_OUTPUT = RESULTS_PATH / "demo"
 RESULT_FIELDS = (
     "model",
     "sequence",
@@ -68,6 +75,9 @@ RESULT_FIELDS = (
     "psnr_db",
     "ssim",
     "inference_ms",
+    "true_blur_level",
+    "predicted_blur_level",
+    "confidence",
 )
 SUMMARY_FIELDS = (
     "model",
@@ -75,6 +85,8 @@ SUMMARY_FIELDS = (
     "mean_psnr_db",
     "mean_ssim",
     "mean_inference_ms",
+    "accuracy",
+    "macro_f1",
 )
 
 
@@ -123,9 +135,15 @@ def write_demo_gallery(
                 f"alt=\"{html.escape(card['label'], quote=True)}\" loading=\"lazy\">"
                 f"{metrics}</article>"
             )
+        severity = sample.get("blur_severity")
+        severity_text = (
+            f"<p>Mức độ mờ (Random Forest): {html.escape(severity)}</p>"
+            if severity
+            else ""
+        )
         title = html.escape(f"{sample['sequence']} · {sample['filename']}")
         sections.append(
-            f"<section><h2>{title}</h2><div class=\"grid\">"
+            f"<section><h2>{title}</h2>{severity_text}<div class=\"grid\">"
             f"{''.join(cards)}</div></section>"
         )
 
@@ -150,8 +168,8 @@ p{{color:#53627a;font-size:14px;margin:7px 0 0}}
 </head>
 <body><main>
 <header><h1>Demo khử mờ ảnh GoPro</h1>
-<p class="note">So sánh ảnh mờ đầu vào, kết quả khôi phục và ảnh rõ tham chiếu.
-Chỉ số được tính trên từng cặp ảnh.</p></header>
+<p class="note">NAFNet khôi phục ảnh; Random Forest phân loại mức độ mờ.
+Chỉ số PSNR/SSIM được tính cho ảnh khôi phục so với ảnh rõ tham chiếu.</p></header>
 {''.join(sections)}
 </main></body></html>
 """
@@ -189,27 +207,6 @@ def load_nafnet(checkpoint_path: Path, device: torch.device) -> torch.nn.Module:
     return model
 
 
-def load_deblurgan(checkpoint_path: Path, device: torch.device) -> torch.nn.Module:
-    if not checkpoint_path.is_file():
-        raise FileNotFoundError(
-            f"DeblurGAN checkpoint not found: {checkpoint_path}. "
-            "Train it first with models/algorithms/DeblurGAN.py train."
-        )
-    try:
-        checkpoint = torch.load(
-            checkpoint_path, map_location=device, weights_only=True
-        )
-    except TypeError:
-        checkpoint = torch.load(checkpoint_path, map_location=device)
-    if not isinstance(checkpoint, dict):
-        raise ValueError(f"Unsupported checkpoint format: {checkpoint_path}")
-    state = checkpoint.get("params", checkpoint.get("state_dict", checkpoint))
-    model = Generator().to(device)
-    model.load_state_dict(state, strict=True)
-    model.eval()
-    return model
-
-
 def predict_nafnet(
     model: torch.nn.Module, image: np.ndarray, device: torch.device
 ) -> np.ndarray:
@@ -228,62 +225,38 @@ def predict_nafnet(
     return output[0].permute(1, 2, 0).cpu().numpy()
 
 
-def predict_deblurgan(
-    model: torch.nn.Module, image: np.ndarray, device: torch.device
-) -> np.ndarray:
-    tensor = torch.from_numpy(image.transpose(2, 0, 1).copy()).unsqueeze(0).to(device)
-    tensor = tensor.mul(2).sub(1)
-    height, width = tensor.shape[-2:]
-    pad_height = (-height) % 4
-    pad_width = (-width) % 4
-    if pad_height or pad_width:
-        tensor = torch.nn.functional.pad(
-            tensor, (0, pad_width, 0, pad_height), mode="reflect"
-        )
-    with torch.inference_mode():
-        output = model(tensor)[..., :height, :width]
-        output = output.clamp(-1, 1).add(1).div(2)
-    if device.type == "cuda":
-        torch.cuda.synchronize(device)
-    return output[0].permute(1, 2, 0).cpu().numpy()
-
-
 def evaluate(
     args: argparse.Namespace,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    run_nafnet = args.method in {"both", "nafnet"}
+    run_random_forest = args.method in {"both", "random_forest"}
     use_cuda = args.device == "cuda" or (
         args.device == "auto" and torch.cuda.is_available()
     )
+    if run_nafnet and args.device == "cuda" and not torch.cuda.is_available():
+        raise RuntimeError("CUDA was requested but is not available")
     device = torch.device("cuda" if use_cuda else "cpu")
     dataset = GoProDeblurDataset("test", manifest_path=args.manifest)
     if args.limit is not None:
         dataset.rows = dataset.rows[: args.limit]
+
+    nafnet = load_nafnet(args.nafnet_checkpoint, device) if run_nafnet else None
+    classifier = (
+        load_blur_classifier(args.random_forest_checkpoint)
+        if run_random_forest
+        else None
+    )
 
     demo_samples: list[dict[str, Any]] = []
     demo_images_dir = args.demo_output / "images"
     if args.demo:
         demo_images_dir.mkdir(parents=True, exist_ok=True)
 
-    run_nafnet = args.method in {"both", "nafnet"}
-    run_deblurgan = args.method in {"both", "deblurgan"}
-    run_wiener = args.method in {"both", "wiener"}
-    if (
-        args.device == "cuda"
-        and (run_nafnet or run_deblurgan)
-        and not torch.cuda.is_available()
-    ):
-        raise RuntimeError("CUDA was requested but is not available")
-    nafnet = load_nafnet(args.nafnet_checkpoint, device) if run_nafnet else None
-    deblurgan = (
-        load_deblurgan(args.deblurgan_checkpoint, device) if run_deblurgan else None
-    )
-
-    wiener = WienerFilter(
-        kernel_size=args.kernel_size,
-        sigma=args.sigma,
-        noise_to_signal=args.noise_to_signal,
-    )
     results: list[dict[str, Any]] = []
+    true_labels: list[int] = []
+    predicted_labels: list[int] = []
+    inference_times: dict[str, list[float]] = {"nafnet": [], "random_forest": []}
+
     for index in range(len(dataset)):
         sample = dataset[index]
         blurred = sample["input"].permute(1, 2, 0).numpy()
@@ -300,50 +273,71 @@ def evaluate(
                     {"label": "Ảnh mờ đầu vào", "image": f"{stem}_blur.png"}
                 ],
             }
-        candidates: list[tuple[str, np.ndarray, float]] = []
 
-        if run_wiener:
-            start = time.perf_counter()
-            restored = wiener(blurred)
-            elapsed = time.perf_counter() - start
-            candidates.append(("wiener", restored, elapsed))
         if nafnet is not None:
             if device.type == "cuda":
                 torch.cuda.synchronize(device)
             start = time.perf_counter()
             restored = predict_nafnet(nafnet, blurred, device)
             elapsed = time.perf_counter() - start
-            candidates.append(("nafnet", restored, elapsed))
-        if deblurgan is not None:
-            if device.type == "cuda":
-                torch.cuda.synchronize(device)
-            start = time.perf_counter()
-            restored = predict_deblurgan(deblurgan, blurred, device)
-            elapsed = time.perf_counter() - start
-            candidates.append(("deblurgan", restored, elapsed))
-
-        for name, restored, elapsed in candidates:
             psnr, ssim = image_metrics(restored, sharp)
+            inference_times["nafnet"].append(elapsed * 1000)
             results.append(
                 {
-                    "model": name,
+                    "model": "nafnet",
                     "sequence": sample["sequence"],
                     "filename": sample["filename"],
                     "psnr_db": psnr,
                     "ssim": ssim,
                     "inference_ms": elapsed * 1000,
+                    "true_blur_level": "",
+                    "predicted_blur_level": "",
+                    "confidence": "",
                 }
             )
             if demo_sample is not None:
-                save_demo_image(restored, demo_images_dir / f"{stem}_{name}.png")
+                save_demo_image(restored, demo_images_dir / f"{stem}_nafnet.png")
                 demo_sample["cards"].append(
                     {
-                        "label": name,
-                        "image": f"{stem}_{name}.png",
+                        "label": "NAFNet · ảnh khôi phục",
+                        "image": f"{stem}_nafnet.png",
                         "psnr_db": psnr,
                         "ssim": ssim,
                     }
                 )
+
+        if classifier is not None:
+            start = time.perf_counter()
+            predicted_level, confidence = predict_blur_severity(blurred, classifier)
+            elapsed = time.perf_counter() - start
+            true_index = int(
+                severity_labels(
+                    np.array([degradation_score(blurred, sharp)]),
+                    np.asarray(classifier["thresholds"]),
+                )[0]
+            )
+            predicted_index = BLUR_LEVELS.index(predicted_level)
+            true_labels.append(true_index)
+            predicted_labels.append(predicted_index)
+            inference_times["random_forest"].append(elapsed * 1000)
+            results.append(
+                {
+                    "model": "random_forest",
+                    "sequence": sample["sequence"],
+                    "filename": sample["filename"],
+                    "psnr_db": "",
+                    "ssim": "",
+                    "inference_ms": elapsed * 1000,
+                    "true_blur_level": BLUR_LEVELS[true_index],
+                    "predicted_blur_level": predicted_level,
+                    "confidence": confidence,
+                }
+            )
+            if demo_sample is not None:
+                demo_sample["blur_severity"] = (
+                    f"{predicted_level} (độ tin cậy {confidence:.1%})"
+                )
+
         if demo_sample is not None:
             demo_sample["cards"].append(
                 {"label": "Ảnh rõ tham chiếu", "image": f"{stem}_sharp.png"}
@@ -352,17 +346,37 @@ def evaluate(
         if (index + 1) % args.log_every == 0 or index + 1 == len(dataset):
             print(f"Evaluated {index + 1}/{len(dataset)} test images")
 
-    summaries = []
-    for name in sorted({row["model"] for row in results}):
-        rows = [row for row in results if row["model"] == name]
+    summaries: list[dict[str, Any]] = []
+    if nafnet is not None:
+        nafnet_rows = [row for row in results if row["model"] == "nafnet"]
         summaries.append(
             {
-                "model": name,
-                "images": len(rows),
-                "mean_psnr_db": float(np.mean([row["psnr_db"] for row in rows])),
-                "mean_ssim": float(np.mean([row["ssim"] for row in rows])),
-                "mean_inference_ms": float(
-                    np.mean([row["inference_ms"] for row in rows])
+                "model": "nafnet",
+                "images": len(nafnet_rows),
+                "mean_psnr_db": float(np.mean([row["psnr_db"] for row in nafnet_rows])),
+                "mean_ssim": float(np.mean([row["ssim"] for row in nafnet_rows])),
+                "mean_inference_ms": float(np.mean(inference_times["nafnet"])),
+                "accuracy": "",
+                "macro_f1": "",
+            }
+        )
+    if classifier is not None:
+        summaries.append(
+            {
+                "model": "random_forest",
+                "images": len(true_labels),
+                "mean_psnr_db": "",
+                "mean_ssim": "",
+                "mean_inference_ms": float(np.mean(inference_times["random_forest"])),
+                "accuracy": float(accuracy_score(true_labels, predicted_labels)),
+                "macro_f1": float(
+                    f1_score(
+                        true_labels,
+                        predicted_labels,
+                        labels=np.arange(len(BLUR_LEVELS)),
+                        average="macro",
+                        zero_division=0,
+                    )
                 ),
             }
         )
@@ -390,24 +404,32 @@ def write_results(
     print(f"Per-image results: {display_path(output_path)}")
     print(f"Summary: {display_path(summary_path)}")
     for row in summaries:
-        print(
-            f"{row['model']}: PSNR={row['mean_psnr_db']:.3f} dB, "
-            f"SSIM={row['mean_ssim']:.4f}, "
-            f"time={row['mean_inference_ms']:.2f} ms/image"
-        )
+        if row["model"] == "nafnet":
+            print(
+                f"NAFNet: PSNR={row['mean_psnr_db']:.3f} dB, "
+                f"SSIM={row['mean_ssim']:.4f}, "
+                f"time={row['mean_inference_ms']:.2f} ms/image"
+            )
+        else:
+            print(
+                f"Random Forest: accuracy={row['accuracy']:.4f}, "
+                f"macro-F1={row['macro_f1']:.4f}, "
+                f"time={row['mean_inference_ms']:.2f} ms/image"
+            )
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--method",
-        choices=("both", "wiener", "nafnet", "deblurgan"),
-        help="Models to run. Defaults to Wiener for demo mode and all models otherwise.",
+        choices=("both", "nafnet", "random_forest"),
+        default="both",
+        help="Methods to run; NAFNet restores images and Random Forest classifies blur.",
     )
     parser.add_argument(
         "--demo",
         action="store_true",
-        help="Save a visual comparison gallery as HTML for the selected test images.",
+        help="Save a visual gallery for the selected test images.",
     )
     parser.add_argument(
         "--demo-output",
@@ -428,9 +450,9 @@ def main() -> None:
         default=DEFAULT_NAFNET_CHECKPOINT,
     )
     parser.add_argument(
-        "--deblurgan-checkpoint",
+        "--random-forest-checkpoint",
         type=Path,
-        default=DEFAULT_DEBLURGAN_CHECKPOINT,
+        default=DEFAULT_RF_CHECKPOINT,
     )
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
@@ -438,14 +460,7 @@ def main() -> None:
         "--limit", type=int, help="Evaluate only the first N test images."
     )
     parser.add_argument("--log-every", type=int, default=25)
-    parser.add_argument("--kernel-size", type=int, default=15)
-    parser.add_argument("--sigma", type=float, default=2.5)
-    parser.add_argument("--noise-to-signal", type=float, default=0.01)
     args = parser.parse_args()
-    if args.method is None:
-        args.method = "wiener" if args.demo else "both"
-    if args.demo and args.limit is None:
-        args.limit = 3
     if args.limit is not None and args.limit < 1:
         parser.error("--limit must be at least 1")
     if args.log_every < 1:

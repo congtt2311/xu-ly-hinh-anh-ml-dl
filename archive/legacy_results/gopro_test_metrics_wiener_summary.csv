@@ -1,0 +1,2 @@
+model,images,mean_psnr_db,mean_ssim,mean_inference_ms
+wiener,1111,21.658042987699407,0.6410159123684241,2077.9836015311816

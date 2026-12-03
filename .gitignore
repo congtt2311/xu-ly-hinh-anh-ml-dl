@@ -20,14 +20,15 @@ data/processed/*
 
 # Model checkpoints
 checkpoints/
-checkoints/
 weights/
 *.pth
 *.pt
 
 # Generated outputs
-outputs/prediction/
 results/*
+!results/README.md
+# Keep GoPro sample images local; do not publish dataset assets.
+archive/legacy_results/demo/
 *.log
 
 # IDE and OS

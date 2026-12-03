@@ -1,9 +1,22 @@
+import tempfile
 import unittest
+from pathlib import Path
 
+import cv2
+import joblib
 import numpy as np
 import torch
+from sklearn.ensemble import RandomForestClassifier
+from PIL import Image
 
-from scripts.evaluate_deblurring import predict_deblurgan, predict_nafnet
+from models.algorithms.Random_Forest import RandomForestBlurClassifier
+from scripts.evaluate_deblurring import predict_nafnet
+from src.blur_classifier import (
+    BLUR_LEVELS,
+    FEATURE_NAMES,
+    extract_blur_features,
+    severity_labels,
+)
 
 
 class CaptureModel(torch.nn.Module):
@@ -18,8 +31,8 @@ class CaptureModel(torch.nn.Module):
 
 class PredictionNormalizationTests(unittest.TestCase):
     def setUp(self) -> None:
-        values = np.linspace(0, 1, 8 * 8 * 3, dtype=np.float32)
-        self.image = values.reshape(8, 8, 3)
+        values = np.linspace(0, 1, 9 * 11 * 3, dtype=np.float32)
+        self.image = values.reshape(9, 11, 3)
         self.device = torch.device("cpu")
 
     def test_nafnet_receives_training_range(self) -> None:
@@ -30,22 +43,73 @@ class PredictionNormalizationTests(unittest.TestCase):
         captured = model.inputs
         self.assertIsNotNone(captured)
         assert captured is not None
+        self.assertEqual(tuple(captured.shape[-2:]), (16, 16))
         np.testing.assert_allclose(
-            captured[0].permute(1, 2, 0).numpy(), self.image
+            captured[0, :, : self.image.shape[0], : self.image.shape[1]]
+            .permute(1, 2, 0)
+            .numpy(),
+            self.image,
         )
+        self.assertEqual(restored.shape, self.image.shape)
         np.testing.assert_allclose(restored, self.image)
 
-    def test_deblurgan_receives_training_range_and_maps_output_back(self) -> None:
-        model = CaptureModel()
+    def test_blur_features_have_fixed_shape_and_are_finite(self) -> None:
+        features = extract_blur_features(self.image)
 
-        restored = predict_deblurgan(model, self.image, self.device)
+        self.assertEqual(features.shape, (6,))
+        self.assertTrue(np.isfinite(features).all())
 
-        expected_input = torch.from_numpy(self.image.transpose(2, 0, 1)).mul(2).sub(1)
-        captured = model.inputs
-        self.assertIsNotNone(captured)
-        assert captured is not None
-        torch.testing.assert_close(captured[0], expected_input)
-        np.testing.assert_allclose(restored, self.image, atol=1e-6)
+    def test_random_forest_severity_labels_follow_degradation_thresholds(self) -> None:
+        labels = severity_labels(
+            np.array([0.01, 0.02, 0.03, 0.04]),
+            np.array([0.02, 0.03]),
+        )
+
+        np.testing.assert_array_equal(labels, np.array([0, 1, 2, 2]))
+
+    def test_blurring_reduces_laplacian_variance_feature(self) -> None:
+        rows, columns = np.indices((32, 32))
+        checkerboard = ((rows // 4 + columns // 4) % 2)
+        sharp = np.repeat(checkerboard[:, :, None], 3, axis=2).astype(np.float32)
+        blurred = cv2.GaussianBlur(sharp, (5, 5), sigmaX=1)
+
+        sharp_features = extract_blur_features(sharp)
+        blur_features = extract_blur_features(blurred)
+
+        self.assertLess(blur_features[2], sharp_features[2])
+
+    def test_saved_random_forest_checkpoint_predicts_a_blur_level(self) -> None:
+        features = np.array(
+            [
+                [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                [0.2, 0.2, 0.2, 0.2, 0.2, 0.2],
+                [0.4, 0.4, 0.4, 0.4, 0.4, 0.4],
+            ],
+            dtype=np.float32,
+        )
+        estimator = RandomForestClassifier(n_estimators=5, random_state=42).fit(
+            features, np.arange(3)
+        )
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            directory = Path(temporary_directory)
+            checkpoint = directory / "classifier.joblib"
+            image_path = directory / "blur.png"
+            joblib.dump(
+                {
+                    "estimator": estimator,
+                    "thresholds": np.array([0.01, 0.02]),
+                    "feature_names": FEATURE_NAMES,
+                    "blur_levels": BLUR_LEVELS,
+                },
+                checkpoint,
+            )
+            Image.fromarray(np.round(self.image * 255).astype(np.uint8)).save(image_path)
+            classifier = RandomForestBlurClassifier(checkpoint)
+            level, confidence = classifier.classify_image(image_path)
+
+        self.assertIn(level, BLUR_LEVELS)
+        self.assertGreaterEqual(confidence, 0)
+        self.assertLessEqual(confidence, 1)
 
 
 if __name__ == "__main__":

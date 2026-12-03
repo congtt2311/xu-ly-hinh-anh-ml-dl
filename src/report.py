@@ -3,17 +3,20 @@
 from __future__ import annotations
 
 import csv
+import base64
 import html
+import io
 import math
 from datetime import date
 from pathlib import Path
 
+from PIL import Image
+
 from config import (
-    DEBLURGAN_CHECKPOINT_PATH,
     MANIFEST_PATH,
     NAFNET_CHECKPOINT_PATH,
-    OUTPUT_PATH,
     REPORT_PATH,
+    RANDOM_FOREST_CHECKPOINT_PATH,
 )
 
 
@@ -70,6 +73,11 @@ pre{overflow-x:auto;padding:14px;border-radius:10px;background:#0f172a;color:#e2
 .chart-value{fill:#0f172a;font-size:13px;font-weight:600}
 .bar-track{fill:#e8eef8}
 .bar{fill:var(--blue)}
+.sample-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.sample-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sample-pair figure{margin:0;min-width:0}
+.sample-pair img{display:block;width:100%;height:auto;border-radius:8px}
+.sample-pair figcaption{margin-top:5px;color:var(--muted);font-size:13px}
 .footer{padding:20px 4px;color:var(--muted);font-size:12px}
 @media(max-width:700px){.layout{margin:14px auto;padding:0 12px}.topbar{align-items:flex-start;flex-direction:column}.hero{padding:25px 21px}section,.panel{padding:17px}}
 @media print{body{background:white}.layout{margin:0 auto}section,.panel{break-inside:avoid;box-shadow:none}}
@@ -77,39 +85,60 @@ pre{overflow-x:auto;padding:14px;border-radius:10px;background:#0f172a;color:#e2
 
 
 def _read_results(csv_path: Path) -> list[dict[str, str]]:
+    if not csv_path.is_file():
+        return []
     with csv_path.open(newline="", encoding="utf-8-sig") as file:
         reader = csv.DictReader(file)
-        required_fields = {"Method", "PSNR", "SSIM"}
+        required_fields = {"model", "images"}
         if reader.fieldnames is None or not required_fields.issubset(reader.fieldnames):
             raise ValueError(
-                f"Results CSV must contain these columns: "
+                f"Model summary CSV must contain these columns: "
                 f"{', '.join(sorted(required_fields))}"
             )
 
         rows = []
         for line_number, row in enumerate(reader, start=2):
+            if row["model"] not in {"nafnet", "random_forest"}:
+                continue
             try:
-                psnr = float(row["PSNR"])
-                ssim = float(row["SSIM"])
+                images = int(row["images"])
+                psnr = float(row["mean_psnr_db"]) if row.get("mean_psnr_db") else None
+                ssim = float(row["mean_ssim"]) if row.get("mean_ssim") else None
+                inference_ms = (
+                    float(row["mean_inference_ms"])
+                    if row.get("mean_inference_ms")
+                    else None
+                )
+                accuracy = float(row["accuracy"]) if row.get("accuracy") else None
+                macro_f1 = float(row["macro_f1"]) if row.get("macro_f1") else None
             except (TypeError, ValueError) as exc:
                 raise ValueError(
-                    f"Invalid PSNR or SSIM on CSV line {line_number}"
+                    f"Invalid model summary on CSV line {line_number}"
                 ) from exc
-            if not row["Method"] or not math.isfinite(psnr) or not math.isfinite(ssim):
-                raise ValueError(f"Invalid evaluation result on CSV line {line_number}")
-            if not 0 <= ssim <= 1:
+            metrics = [psnr, ssim, inference_ms, accuracy, macro_f1]
+            if images <= 0 or any(
+                value is not None and not math.isfinite(value) for value in metrics
+            ):
+                raise ValueError(f"Invalid model summary on CSV line {line_number}")
+            if ssim is not None and not 0 <= ssim <= 1:
                 raise ValueError(f"SSIM must be between 0 and 1 on line {line_number}")
+            if accuracy is not None and not 0 <= accuracy <= 1:
+                raise ValueError(f"Accuracy must be between 0 and 1 on line {line_number}")
+            if macro_f1 is not None and not 0 <= macro_f1 <= 1:
+                raise ValueError(f"Macro F1 must be between 0 and 1 on line {line_number}")
             rows.append(
                 {
-                    "Method": row["Method"],
-                    "Images": row.get("Images", ""),
-                    "PSNR": f"{psnr:.4f}",
-                    "SSIM": f"{ssim:.4f}",
+                    "model": row["model"],
+                    "images": str(images),
+                    "psnr": f"{psnr:.4f}" if psnr is not None else "",
+                    "ssim": f"{ssim:.4f}" if ssim is not None else "",
+                    "inference_ms": (
+                        f"{inference_ms:,.2f}" if inference_ms is not None else ""
+                    ),
+                    "accuracy": f"{accuracy:.4f}" if accuracy is not None else "",
+                    "macro_f1": f"{macro_f1:.4f}" if macro_f1 is not None else "",
                 }
             )
-
-    if not rows:
-        raise ValueError(f"No evaluation results found in {csv_path}")
     return rows
 
 
@@ -135,13 +164,99 @@ def _read_dataset_summary(manifest_path: Path) -> tuple[dict[str, int], int, str
     return counts, len(sequences), None
 
 
+def _image_data_uri(image_path: Path) -> str:
+    with Image.open(image_path) as source:
+        image = source.convert("RGB")
+        image.thumbnail((640, 360))
+        buffer = io.BytesIO()
+        image.save(buffer, format="JPEG", quality=78, optimize=True)
+    encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
+    return f"data:image/jpeg;base64,{encoded}"
+
+
+def _dataset_gallery(manifest_path: Path) -> str:
+    if not manifest_path.is_file():
+        return (
+            '<p class="note">Ảnh minh họa chưa được tạo vì không tìm thấy '
+            f"manifest <code>{html.escape(str(manifest_path))}</code>. "
+            "Hãy chuẩn bị dataset GoPro rồi sinh lại báo cáo.</p>"
+        )
+
+    with manifest_path.open(newline="", encoding="utf-8") as file:
+        reader = csv.DictReader(file)
+        required_fields = {"split", "sequence", "blur", "sharp"}
+        if reader.fieldnames is None or not required_fields.issubset(reader.fieldnames):
+            raise ValueError(f"Unexpected GoPro manifest columns in {manifest_path}")
+        examples: list[dict[str, str]] = []
+        seen_sequences: set[str] = set()
+        for row in reader:
+            if row["split"] != "test":
+                continue
+            if not row["sequence"] or not row["blur"] or not row["sharp"]:
+                raise ValueError("Empty sequence or image path in GoPro test manifest")
+            if row["sequence"] in seen_sequences:
+                continue
+            seen_sequences.add(row["sequence"])
+            examples.append(row)
+            if len(examples) == 3:
+                break
+
+    if not examples:
+        return '<p class="note">Manifest không có cặp ảnh test để minh họa.</p>'
+
+    cards = []
+    for row in examples:
+        paths = []
+        for field in ("blur", "sharp"):
+            relative_path = Path(row[field])
+            if relative_path.is_absolute() or ".." in relative_path.parts:
+                raise ValueError(f"Invalid {field} path in GoPro manifest: {row[field]}")
+            image_path = (ROOT / relative_path).resolve()
+            try:
+                image_path.relative_to(ROOT)
+            except ValueError as exc:
+                raise ValueError(
+                    f"{field} path escapes project root in GoPro manifest: {row[field]}"
+                ) from exc
+            paths.append(image_path)
+
+        blur_path, sharp_path = paths
+        if not blur_path.is_file() or not sharp_path.is_file():
+            return (
+                '<p class="note">Không thể nhúng ảnh minh họa: thiếu ảnh GoPro '
+                f"trong cặp <code>{html.escape(row['sequence'])}/"
+                f"{html.escape(Path(row['blur']).name)}</code>. "
+                "Hãy khôi phục dataset rồi sinh lại báo cáo.</p>"
+            )
+
+        title = html.escape(f"{row['sequence']} · {Path(row['blur']).name}")
+        cards.append(
+            f'<article class="stat"><h3>{title}</h3><div class="sample-pair">'
+            f'<figure><img src="{_image_data_uri(blur_path)}" '
+            'alt="Ảnh blur đầu vào"><figcaption>Blur · đầu vào</figcaption></figure>'
+            f'<figure><img src="{_image_data_uri(sharp_path)}" '
+            'alt="Ảnh sharp tham chiếu"><figcaption>Sharp · ground truth</figcaption></figure>'
+            "</div></article>"
+        )
+
+    return (
+        '<p class="muted">Các cặp ảnh được lấy trực tiếp từ split test GoPro. '
+        "Đây là ảnh dữ liệu tham chiếu, không phải dự đoán của NAFNet.</p>"
+        f'<div class="sample-grid">{"".join(cards)}</div>'
+    )
+
+
 def _chart(rows: list[dict[str, str]], metric: str) -> str:
+    metric_key = {"PSNR": "psnr", "SSIM": "ssim"}[metric]
+    rows = [row for row in rows if row[metric_key]]
+    if not rows:
+        return '<p class="note">Chưa có kết quả để vẽ biểu đồ.</p>'
     width = 720
     label_width = 170
     bar_width = 420
     row_height = 46
     height = 28 + row_height * len(rows)
-    values = [float(row[metric]) for row in rows]
+    values = [float(row[metric_key]) for row in rows]
     scale_max = max(values) * 1.12 if metric == "PSNR" else 1.0
     scale_max = max(scale_max, 1e-9)
     elements = [
@@ -150,9 +265,9 @@ def _chart(rows: list[dict[str, str]], metric: str) -> str:
     ]
     for index, row in enumerate(rows):
         y = 12 + index * row_height
-        value = float(row[metric])
+        value = float(row[metric_key])
         bar_length = max(2, bar_width * value / scale_max)
-        label = html.escape(row["Method"])
+        label = html.escape(row["model"])
         value_label = f"{value:.2f} dB" if metric == "PSNR" else f"{value:.3f}"
         elements.append(
             f'<text x="0" y="{y + 21}" class="chart-label">{label}</text>'
@@ -201,7 +316,7 @@ def _stat(value: str, label: str) -> str:
 
 
 def generate_multipage_report(
-    results_csv: str | Path = OUTPUT_PATH / "evaluation_results.csv",
+    results_csv: str | Path = ROOT / "results" / "gopro_test_metrics_summary.csv",
     report_directory: str | Path = REPORT_PATH,
     manifest_path: str | Path = MANIFEST_PATH,
     checkpoint_path: str | Path = NAFNET_CHECKPOINT_PATH,
@@ -215,28 +330,26 @@ def generate_multipage_report(
     split_counts, sequence_count, manifest_warning = _read_dataset_summary(manifest_path)
     total_pairs = sum(split_counts.values())
     nafnet_checkpoint_exists = checkpoint_path.is_file()
-    deblurgan_checkpoint_exists = DEBLURGAN_CHECKPOINT_PATH.is_file()
-    image_counts_present = all(row["Images"] for row in rows)
+    random_forest_checkpoint_exists = RANDOM_FOREST_CHECKPOINT_PATH.is_file()
 
     report_directory.mkdir(parents=True, exist_ok=True)
 
     overview_body = f"""
   <header class="hero"><span class="eyebrow">MÔ HÌNH CHÍNH · DEEP LEARNING</span>
     <h1>NAFNet — khôi phục ảnh mờ GoPro</h1>
-    <p>NAFNet là mô hình trọng tâm của đồ án. Wiener Filter và DeblurGAN được sử dụng làm hai mốc so sánh.</p>
+    <p>NAFNet khôi phục ảnh mờ; Random Forest phân loại mức độ mờ qua các đặc trưng ảnh.</p>
     <div class="pills"><span class="pill">GoPro Large</span>
-      <span class="pill">NAFNet · mô hình chính</span>
-      <span class="pill">Wiener + DeblurGAN · baseline</span>
-      <span class="pill">PSNR · SSIM</span></div>
+      <span class="pill">NAFNet · khử mờ</span>
+      <span class="pill">Random Forest · phân loại mức độ mờ</span>
+      <span class="pill">PSNR · SSIM · Macro F1</span></div>
   </header>
-  <section><h2>Vai trò mô hình</h2>
+  <section><h2>Vai trò thuật toán</h2>
     <div class="grid">
-      <div class="stat"><strong>NAFNet</strong><span>mô hình chính cần huấn luyện và đánh giá</span></div>
-      <div class="stat"><strong>Wiener</strong><span>baseline xử lý ảnh cổ điển</span></div>
-      <div class="stat"><strong>DeblurGAN</strong><span>baseline học sâu để so sánh</span></div>
+      <div class="stat"><strong>NAFNet</strong><span>khôi phục ảnh mờ thành ảnh nét</span></div>
+      <div class="stat"><strong>Random Forest</strong><span>phân loại mức độ mờ nhẹ, vừa hoặc nặng</span></div>
     </div>
-    <p class="note {"ok" if nafnet_checkpoint_exists else ""}">
-      {"Đã tìm thấy checkpoint NAFNet." if nafnet_checkpoint_exists else "Chưa có checkpoint NAFNet; báo cáo không xem kết quả của CNN + Wiener là kết quả NAFNet."}
+    <p class="note {"ok" if nafnet_checkpoint_exists and random_forest_checkpoint_exists else ""}">
+      {"Đã tìm thấy checkpoint của cả hai thuật toán." if nafnet_checkpoint_exists and random_forest_checkpoint_exists else "Chưa tìm thấy đầy đủ checkpoint; chỉ hiển thị kết quả của thuật toán đã được đánh giá."}
     </p>
   </section>
   <section><h2>Dữ liệu dự án</h2>
@@ -249,9 +362,9 @@ def generate_multipage_report(
   </section>
   <section><h2>Các phần trình bày</h2><div class="grid">
     <a class="link-card" href="01_data_report.html"><b>01 · Dữ liệu</b><span>GoPro, ghép cặp ảnh và chia tập.</span></a>
-    <a class="link-card" href="02_feature_pipeline_report.html"><b>02 · NAFNet pipeline</b><span>Luồng xử lý của mô hình chính.</span></a>
-    <a class="link-card" href="03_model_training_report.html"><b>03 · Huấn luyện NAFNet</b><span>Kiến trúc, cấu hình và checkpoint.</span></a>
-    <a class="link-card" href="04_model_evaluation_report.html"><b>04 · Đánh giá</b><span>NAFNet so với Wiener và DeblurGAN.</span></a>
+    <a class="link-card" href="02_feature_pipeline_report.html"><b>02 · Pipeline</b><span>Khôi phục ảnh và phân loại độ mờ.</span></a>
+    <a class="link-card" href="03_model_training_report.html"><b>03 · Huấn luyện</b><span>NAFNet và Random Forest.</span></a>
+    <a class="link-card" href="04_model_evaluation_report.html"><b>04 · Đánh giá</b><span>Chỉ số khôi phục và phân loại.</span></a>
   </div></section>
 """
 
@@ -268,7 +381,7 @@ def generate_multipage_report(
     data_body = f"""
   <header class="hero"><span class="eyebrow">01 · DATA REPORT</span>
     <h1>Dữ liệu GoPro Large</h1>
-    <p>Dữ liệu GoPro dùng để huấn luyện và đánh giá NAFNet; hai thuật toán còn lại là các mốc tham chiếu.</p>
+    <p>Dữ liệu GoPro dùng để huấn luyện NAFNet và Random Forest, đồng thời đánh giá trên tập test.</p>
   </header>
   <section><h2>Phân chia dữ liệu</h2>
     <div class="table-wrap"><table><thead><tr><th>Tập dữ liệu</th><th>Số cặp ảnh</th></tr></thead>
@@ -282,27 +395,28 @@ def generate_multipage_report(
     <div class="step"><b>Blur gamma</b> — biến thể ảnh mờ được lưu trong dataset; pipeline hiện tại dùng thư mục blur.</div>
   </div></section>
   <section><h2>Quy tắc sử dụng</h2>
-    <p>Train và validation được tách theo sequence trong manifest; tập test giữ riêng để đánh giá NAFNet và các baseline.</p>
+    <p>Train và validation được tách theo sequence; tập test giữ riêng để đánh giá NAFNet và độ chính xác phân loại của Random Forest.</p>
     <p class="muted">Các số lượng trên được đọc trực tiếp từ manifest khi tạo báo cáo.</p>
   </section>
 """
 
     pipeline_body = """
   <header class="hero"><span class="eyebrow">02 · NAFNET PIPELINE</span>
-    <h1>Pipeline mô hình chính: NAFNet</h1>
-    <p>NAFNet học ánh xạ trực tiếp từ ảnh blur sang ảnh sharp. Wiener Filter và DeblurGAN được đánh giá riêng làm baseline.</p>
+    <h1>Pipeline NAFNet và Random Forest</h1>
+    <p>NAFNet trực tiếp khôi phục ảnh; Random Forest phân loại mức độ mờ và không tạo ảnh đã khử mờ.</p>
   </header>
   <section><h2>Luồng dữ liệu</h2><div class="steps">
     <div class="step"><b>1. Đọc cặp ảnh</b> — ảnh RGB blur/sharp được chuẩn hóa về [0, 1].</div>
     <div class="step"><b>2. Crop train</b> — crop ngẫu nhiên 256×256 đồng bộ cho ảnh blur/sharp; validation dùng toàn ảnh.</div>
     <div class="step"><b>3. NAFNet</b> — encoder-decoder có NAFBlock, SimpleGate và simplified channel attention dự đoán ảnh khôi phục.</div>
-    <div class="step"><b>4. Padding/crop</b> — kích thước được đệm chia hết cho 8 khi cần; đầu ra được cắt về kích thước ban đầu.</div>
-    <div class="step"><b>5. Đánh giá</b> — so ảnh NAFNet với sharp bằng L1, PSNR và các metric trong benchmark.</div>
+    <div class="step"><b>4. Random Forest</b> — trích đặc trưng độ sáng, Laplacian và gradient để phân loại mức độ mờ.</div>
+    <div class="step"><b>5. Đánh giá</b> — dùng PSNR/SSIM cho NAFNet và accuracy/macro-F1 cho Random Forest.</div>
   </div></section>
   <section><h2>Đầu vào và đầu ra mô hình</h2>
-    <pre>restored = clamp(NAFNet(blur), 0, 1)</pre>
-    <p>Wiener Filter và DeblurGAN không nằm trong đường truyền NAFNet; mỗi baseline xử lý ảnh blur độc lập để so sánh công bằng trên cùng tập test.</p>
-    <p class="muted">Cài đặt NAFNet: <code>scripts/train_nafnet.py</code>; đánh giá so sánh: <code>scripts/evaluate_deblurring.py</code>.</p>
+    <pre>restored = clamp(NAFNet(blur), 0, 1)
+blur_level = RandomForest(features(blur))</pre>
+    <p>Phân loại của Random Forest là thông tin mức độ mờ, không phải đầu ra khử mờ và không được so sánh với NAFNet bằng PSNR/SSIM.</p>
+    <p class="muted">Huấn luyện: <code>scripts/train_nafnet.py</code> và <code>scripts/train_blur_classifier.py</code>; đánh giá: <code>scripts/evaluate_deblurring.py</code>.</p>
   </section>
 """
 
@@ -314,7 +428,7 @@ def generate_multipage_report(
     training_body = f"""
   <header class="hero"><span class="eyebrow">03 · MODEL TRAINING REPORT</span>
     <h1>Huấn luyện mô hình chính: NAFNet</h1>
-    <p>Cấu hình dưới đây lấy từ lệnh huấn luyện NAFNet của dự án; Wiener và DeblurGAN là mô hình so sánh, không phải mô hình chính.</p>
+    <p>NAFNet được huấn luyện để khử mờ; Random Forest học phân loại ba mức độ mờ từ đặc trưng ảnh.</p>
   </header>
   <section><h2>Kiến trúc NAFNet</h2>
     <div class="grid">
@@ -341,89 +455,87 @@ def generate_multipage_report(
     <p class="note {"ok" if nafnet_checkpoint_exists else ""}">{html.escape(checkpoint_text)}</p>
     <p>Đường dẫn mặc định: <code>weights/NAFNet-GoPro-width32.pth</code>.</p>
   </section>
+  <section><h2>Random Forest</h2>
+    <p>300 cây quyết định, trọng số lớp cân bằng và seed 42. Nhãn mức độ mờ được tạo từ MSE giữa ảnh blur/sharp; ngưỡng phân loại lấy từ tập train.</p>
+    <p>Đường dẫn checkpoint: <code>checkpoints/random_forest_blur_classifier.joblib</code>.
+    {"Đã tìm thấy checkpoint." if random_forest_checkpoint_exists else "Chưa có checkpoint; cần huấn luyện trước khi phân loại."}</p>
+  </section>
   <section><h2>Lệnh chạy</h2>
     <pre>python scripts/train_nafnet.py --epochs 100 --device auto
+python scripts/train_blur_classifier.py
 python scripts/evaluate_deblurring.py --method both</pre>
-    <p class="muted">Đây là lệnh hướng dẫn; báo cáo không khẳng định huấn luyện đã chạy nếu không tìm thấy checkpoint.</p>
+    <p class="muted">Lệnh hướng dẫn; checkpoint và kết quả chỉ được xác nhận khi file thực tế tồn tại.</p>
   </section>
 """
 
-    def metric_cells(row: dict[str, str] | None) -> str:
+    def summary_cells(row: dict[str, str] | None) -> str:
         if row is None:
-            return "<td>—</td><td>Chưa đánh giá</td><td>Chưa đánh giá</td>"
-        image_count = html.escape(row["Images"]) if row["Images"] else "—"
-        return (
-            f"<td>{image_count}</td><td>{row['PSNR']}</td><td>{row['SSIM']}</td>"
+            return "<td>Chưa đánh giá</td>" * 6
+        return "".join(
+            f"<td>{html.escape(row[key]) if row[key] else '—'}</td>"
+            for key in (
+                "images",
+                "psnr",
+                "ssim",
+                "accuracy",
+                "macro_f1",
+                "inference_ms",
+            )
         )
 
-    nafnet_row = next(
-        (row for row in rows if "nafnet" in row["Method"].casefold()),
-        None,
-    )
-    wiener_row = next(
-        (row for row in rows if "wiener" in row["Method"].casefold()),
-        None,
-    )
-    deblurgan_row = next(
-        (row for row in rows if "deblurgan" in row["Method"].casefold()),
-        None,
+    nafnet_row = next((row for row in rows if row["model"] == "nafnet"), None)
+    random_forest_row = next(
+        (row for row in rows if row["model"] == "random_forest"), None
     )
     nafnet_status = (
-        "Có checkpoint · chưa đánh giá"
-        if nafnet_checkpoint_exists and nafnet_row is None
-        else "Đã đánh giá"
-        if nafnet_row is not None
+        "Đã đánh giá"
+        if nafnet_row
+        else "Có checkpoint · chưa đánh giá"
+        if nafnet_checkpoint_exists
         else "Chưa có checkpoint"
     )
-    deblurgan_status = (
-        "Có checkpoint · chưa đánh giá"
-        if deblurgan_checkpoint_exists and deblurgan_row is None
-        else "Đã đánh giá"
-        if deblurgan_row is not None
+    random_forest_status = (
+        "Đã đánh giá"
+        if random_forest_row
+        else "Có checkpoint · chưa đánh giá"
+        if random_forest_checkpoint_exists
         else "Chưa có checkpoint"
     )
     model_rows = "\n".join(
         [
-            "<tr><th>NAFNet (mô hình chính)</th>"
-            f"<td>{nafnet_status}</td>{metric_cells(nafnet_row)}</tr>",
-            "<tr><td>Wiener Filter (baseline cổ điển)</td>"
-            f"<td>{'Baseline' if wiener_row else 'Chưa có số liệu'}</td>"
-            f"{metric_cells(wiener_row)}</tr>",
-            "<tr><td>DeblurGAN (baseline học sâu)</td>"
-            f"<td>{deblurgan_status}</td>{metric_cells(deblurgan_row)}</tr>",
+            "<tr><th>NAFNet · khử mờ</th>"
+            f"<td>{nafnet_status}</td>{summary_cells(nafnet_row)}</tr>",
+            "<tr><th>Random Forest · phân loại mức độ mờ</th>"
+            f"<td>{random_forest_status}</td>{summary_cells(random_forest_row)}</tr>",
         ]
     )
-
-    result_rows = "\n".join(
-        "<tr>"
-        f"<td>{html.escape(row['Method'])}</td>"
-        f"<td>{html.escape(row['Images']) if row['Images'] else '—'}</td>"
-        f"<td>{row['PSNR']}</td><td>{row['SSIM']}</td></tr>"
-        for row in rows
+    summary_note = (
+        "Chưa có kết quả NAFNet hoặc Random Forest trên tập test."
+        if not rows
+        else f"Kết quả được đọc từ <code>{html.escape(results_csv.name)}</code>."
     )
+    dataset_gallery = _dataset_gallery(manifest_path)
     evaluation_body = f"""
   <header class="hero"><span class="eyebrow">04 · MODEL EVALUATION REPORT</span>
-    <h1>Đánh giá NAFNet và hai mốc so sánh</h1>
-    <p>NAFNet là mô hình chính; Wiener Filter và DeblurGAN là hai baseline. Chỉ số chỉ được hiển thị khi có kết quả đúng với phương pháp đó.</p>
+    <h1>Đánh giá NAFNet và Random Forest</h1>
+    <p>NAFNet được đánh giá chất lượng ảnh khôi phục; Random Forest được đánh giá khả năng phân loại mức độ mờ.</p>
   </header>
-  <section><h2>So sánh các mô hình của đề tài</h2>
-    <div class="table-wrap"><table><thead><tr><th>Mô hình / vai trò</th><th>Trạng thái</th><th>Số ảnh</th><th>PSNR (dB) ↑</th><th>SSIM ↑</th></tr></thead>
+  <section><h2>Kết quả trên tập test</h2>
+    <div class="table-wrap"><table><thead><tr><th>Thuật toán / nhiệm vụ</th><th>Trạng thái</th><th>Số ảnh</th><th>PSNR (dB) ↑</th><th>SSIM ↑</th><th>Accuracy ↑</th><th>Macro F1 ↑</th><th>Latency (ms/ảnh) ↓</th></tr></thead>
       <tbody>{model_rows}</tbody>
     </table></div>
-    <p class="note">CSV hiện chưa có kết quả NAFNet hoặc DeblurGAN. Các ô được ghi “Chưa đánh giá”, không thay bằng số liệu của mô hình khác.</p>
+    <p class="note">{summary_note}</p>
+    <p class="muted">PSNR/SSIM chỉ áp dụng cho ảnh NAFNet; accuracy/macro-F1 chỉ áp dụng cho Random Forest. Hai thuật toán giải quyết đầu ra khác nhau nên không xếp hạng bằng một chỉ số chung.</p>
   </section>
-  <section><h2>Số liệu CSV hiện có</h2>
-    <p class="muted">Bảng dưới đây giữ nguyên kết quả nguồn. Dòng CNN + Wiener là một thí nghiệm riêng, không phải NAFNet và không được dùng làm kết quả mô hình chính.</p>
-    <div class="table-wrap"><table><thead><tr><th>Phương pháp</th><th>Số ảnh</th><th>PSNR (dB) ↑</th><th>SSIM ↑</th></tr></thead>
-      <tbody>{result_rows}</tbody>
-    </table></div>
-    <p class="note">Nguồn: <code>{html.escape(results_csv.name)}</code>. {"CSV hiện không có cột số lượng ảnh, vì vậy số lượng được ghi là chưa cung cấp." if not image_counts_present else "Số ảnh được đọc từ CSV."}</p>
+  <section><h2>Ảnh đối chiếu từ dataset GoPro</h2>
+    <p>Ảnh mờ và ảnh sharp được ghép theo cùng sequence, filename từ tập test.</p>
+    {dataset_gallery}
   </section>
-  <section><h2>Biểu đồ số liệu CSV hiện có — PSNR</h2>{_chart(rows, "PSNR")}</section>
-  <section><h2>Biểu đồ số liệu CSV hiện có — SSIM</h2>{_chart(rows, "SSIM")}</section>
+  <section><h2>PSNR của NAFNet</h2>{_chart(rows, "PSNR")}</section>
+  <section><h2>SSIM của NAFNet</h2>{_chart(rows, "SSIM")}</section>
   <section><h2>Diễn giải</h2>
-    <p>NAFNet cần được huấn luyện và đánh giá trên tập GoPro test. Wiener Filter cung cấp baseline cổ điển; DeblurGAN cung cấp baseline học sâu.</p>
-    <p class="muted">Biểu đồ CSV có thể chứa kết quả CNN + Wiener từ thí nghiệm cũ. Không diễn giải dòng này thành NAFNet hoặc DeblurGAN.</p>
+    <p>Random Forest dự đoán mức độ mờ nhẹ/vừa/nặng dựa trên đặc trưng ảnh. Nhãn tham chiếu được tạo từ MSE của cặp blur/sharp, với ngưỡng chỉ học từ tập train.</p>
+    <p class="muted">Random Forest không khôi phục ảnh; NAFNet mới là thuật toán tạo ảnh đầu ra đã khử mờ.</p>
   </section>
 """
 

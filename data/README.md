@@ -88,7 +88,7 @@ for train to do the same). The images are returned as RGB float tensors in
 Install the project's dependencies, then train NAFNet from scratch:
 
 ```powershell
-python -m pip install -r xu-ly-hinh-anh-ml-dl\requirements.txt
+python -m pip install -r requirements.txt
 python scripts\train_nafnet.py --epochs 100 --device auto
 ```
 
@@ -97,32 +97,27 @@ and result files are excluded from Git. Training can take substantial time and
 requires enough memory; use `--batch-size`, `--crop-size`, and `--num-workers`
 to fit the available hardware.
 
-Wiener Filter is the classical baseline, NAFNet is the primary model, and
-DeblurGAN is an additional deep-learning comparison. Train the additional model
-with its GoPro/WGAN-GP training command:
+The project uses NAFNet for image restoration and Random Forest to classify
+blur severity. Train the Random Forest classifier after preparing the manifest:
 
 ```powershell
-python models\algorithms\DeblurGAN.py train --epochs 300
+python scripts\train_blur_classifier.py
 ```
 
-Its generator checkpoint is saved to
-`models/saved_models/deblurgan/G_latest.pth`. VGG19 pretrained weights are
-downloaded by torchvision for the perceptual loss on the first training run.
+This trains from paired blur/sharp images and saves
+`checkpoints/random_forest_blur_classifier.joblib`. Its severity labels are
+derived from paired-image MSE using thresholds fitted on the train split.
 
-After training both deep models, compare all three on the same official GoPro
-test images:
+After training NAFNet and Random Forest, evaluate both on the same GoPro test
+images:
 
 ```powershell
-python scripts\evaluate_deblurring.py
+python scripts\evaluate_deblurring.py --method both
 ```
 
-The evaluation reports per-image and mean PSNR, SSIM, and inference time to
-`results/gopro_test_metrics.csv` and
-`results/gopro_test_metrics_summary.csv`. To test only the Wiener baseline
-before training, run
-`python scripts\evaluate_deblurring.py --method wiener --limit 1`.
-Wiener uses a fixed Gaussian blur-kernel assumption, which cannot fully model
-GoPro's spatially varying motion blur.
+The CSV outputs contain PSNR/SSIM for NAFNet and accuracy/Macro-F1 for the
+Random Forest classifier. These metrics measure different tasks and should not
+be compared as if both methods produced restored images.
 
 ## Exploratory data analysis
 

@@ -1,181 +1,114 @@
-# THIẾT KẾ DỰ ÁN — HỆ THỐNG KHỬ MỜ ẢNH CHUYỂN ĐỘNG
+# THIẾT KẾ DỰ ÁN — KHỬ MỜ VÀ PHÂN LOẠI MỨC ĐỘ MỜ ẢNH
 
-## BÀI THỰC HÀNH XỬ LÝ ẢNH VÀ HỌC SÂU
+## BÀI THỰC HÀNH XỬ LÝ ẢNH, HỌC MÁY VÀ HỌC SÂU
 
 ---
 
 ### 1. WHAT — DỰ ÁN LÀM GÌ?
 
-- **Bài toán:** Khôi phục ảnh rõ từ ảnh bị mờ do chuyển động (motion deblurring)
-  bằng mô hình học sâu và phương pháp xử lý ảnh cổ điển.
-- **Đầu vào / đầu ra:**
-  - *Đầu vào:* Ảnh RGB bị mờ (`blur`) và, khi đánh giá, ảnh rõ tham chiếu
-    (`sharp`) tương ứng.
-  - *Đầu ra:* Ảnh đã khôi phục cùng các chỉ số PSNR, SSIM và thời gian suy luận.
-- **Dữ liệu thực nghiệm:** GoPro Large, manifest hiện có 3.214 cặp ảnh:
-  1.923 cặp train, 180 cặp validation và 1.111 cặp test. Ảnh được tổ chức theo
-  chuỗi cảnh; manifest tại `data/processed/gopro_manifest.csv` trỏ đến ảnh trong
-  `data/raw/GOPRO_Large/`.
-- **Mô hình và vai trò:**
-  - **NAFNet:** mô hình chính của đề tài, huấn luyện trên GoPro.
-  - **Wiener Filter:** baseline xử lý ảnh cổ điển.
-  - **DeblurGAN:** baseline học sâu để so sánh.
-- **Phạm vi:**
-  - *Có làm:* Chuẩn bị manifest dữ liệu, huấn luyện NAFNet, đánh giá các phương
-    pháp trên cùng tập test, tạo demo ảnh và báo cáo HTML.
-  - *Không làm:* Triển khai dịch vụ production, xử lý video thời gian thực,
-    huấn luyện từ dữ liệu ngoài phạm vi GoPro hoặc cam kết chất lượng chưa được
-    đo bằng thực nghiệm.
-- **Kết quả mong đợi:** Pipeline có thể tái chạy, kết quả so sánh được lưu rõ
-  nguồn gốc và báo cáo phân biệt chính xác số liệu của từng phương pháp. Không
-  xem số liệu CNN + Wiener trong thí nghiệm cũ là kết quả NAFNet.
+- **Bài toán:** Khôi phục ảnh rõ từ ảnh mờ chuyển động và phân loại mức độ mờ của ảnh đầu vào.
+- **Đầu vào:** Ảnh RGB blur; ảnh sharp tương ứng chỉ dùng huấn luyện và đánh giá.
+- **Đầu ra:**
+  - NAFNet tạo ảnh đã khử mờ.
+  - Random Forest dự đoán mức độ mờ nhẹ/trung bình/nặng cùng độ tin cậy; không tạo ảnh khử mờ.
+- **Dữ liệu:** GoPro Large, manifest có 1.923 cặp train, 180 validation, 1.111 test. Các sequence được tách giữa các split.
+- **Phạm vi:** Huấn luyện, đánh giá, demo Streamlit và báo cáo HTML. Không triển khai dịch vụ production hoặc xử lý video thời gian thực.
 
----
+### 2. WHY — TẠI SAO CHỌN CÁCH TIẾP CẬN NÀY?
 
-### 2. WHY — TẠI SAO CHỌN BÀI TOÁN VÀ CÁCH TIẾP CẬN NÀY?
-
-- **Ý nghĩa bài toán:** Nhòe chuyển động làm mất chi tiết và giảm khả năng quan
-  sát của ảnh. Khôi phục ảnh là bài toán tiêu biểu trong xử lý ảnh và thị giác
-  máy tính.
-- **Vì sao dùng dữ liệu GoPro:** Bộ dữ liệu cung cấp cặp ảnh mờ/rõ có căn chỉnh,
-  phù hợp cho huấn luyện có giám sát và đánh giá trực tiếp trên ảnh tham chiếu.
-  Việc tách train, validation và test giúp dành riêng test cho đánh giá cuối.
-- **Vì sao chọn NAFNet làm mô hình chính:** NAFNet là kiến trúc phục hồi ảnh
-  được thiết kế để cân bằng chất lượng và hiệu quả tính toán. Thiết lập trong
-  dự án dùng NAFNet width 32, 12 middle blocks, encoder `[2, 2, 4, 8]` và
-  decoder `[2, 2, 2, 2]`.
-- **Vì sao có hai baseline:**
-  - Wiener Filter cung cấp mốc cổ điển đơn giản, dựa trên giả định kernel mờ
-    Gaussian cố định; giả định này không mô tả đầy đủ chuyển động mờ biến thiên
-    trong GoPro.
-  - DeblurGAN cung cấp mốc học sâu khác với NAFNet; generator ResNet có kết nối
-    residual toàn cục, critic PatchGAN và loss WGAN-GP kết hợp perceptual loss.
-- **Vì sao dùng PSNR, SSIM và latency:** PSNR đo sai số tái tạo theo cường độ
-  pixel; SSIM phản ánh độ tương đồng cấu trúc; latency cho biết thời gian xử lý.
-  Cần xem đồng thời các chỉ số thay vì kết luận chỉ từ một thước đo.
-- **Mục tiêu học tập:** Thực hành đầy đủ quy trình xử lý dữ liệu ảnh, huấn
-  luyện, đánh giá định lượng, trực quan hóa và trình bày kết quả có thể kiểm
-  chứng.
-
----
+- GoPro có cặp ảnh blur/sharp căn chỉnh để huấn luyện NAFNet và tạo nhãn proxy cho bộ phân loại.
+- NAFNet là mô hình Deep Learning trực tiếp giải quyết bài toán tái tạo ảnh.
+- Random Forest bổ sung thành phần Machine Learning truyền thống để ước lượng mức độ mờ bằng đặc trưng ảnh có thể giải thích.
+- Nhãn mức độ mờ được xác định từ MSE của từng cặp blur/sharp; ngưỡng phân loại lấy từ train. Đây là nhãn proxy chứ không phải đánh giá của con người.
+- PSNR/SSIM đo chất lượng ảnh NAFNet; accuracy/Macro-F1 đo chất lượng phân loại Random Forest. Không gộp các chỉ số này để xếp hạng hai thuật toán.
 
 ### 3. WHICH / WHEN / WHERE — DÙNG GÌ, THEO TRÌNH TỰ NÀO, Ở ĐÂU?
 
-#### WHICH — Công cụ, thuật toán và tiêu chí đánh giá
+#### WHICH — Công cụ, thuật toán và tiêu chí
 
-| Thành phần | Lựa chọn trong dự án | Vai trò |
+| Thành phần | Lựa chọn | Vai trò |
 |---|---|---|
-| Ngôn ngữ và tính toán | Python, NumPy, PyTorch | Xử lý dữ liệu và chạy mô hình |
-| Đọc và ghi ảnh | Pillow, OpenCV | Nạp cặp ảnh, chuyển đổi màu và xuất kết quả |
-| Mô hình chính | NAFNet qua BasicSR | Huấn luyện và khử mờ ảnh GoPro |
-| Baseline cổ điển | Wiener Filter | So sánh phương pháp miền tần số |
-| Baseline học sâu | DeblurGAN | So sánh với một mô hình GAN phục hồi ảnh |
-| Chỉ số | PSNR, SSIM, inference time | Đo chất lượng và tốc độ xử lý |
-| Giao diện và báo cáo | Streamlit, HTML | Demo ứng dụng và trình bày kết quả |
+| Ngôn ngữ | Python | Pipeline dữ liệu, huấn luyện và đánh giá |
+| Mạng khử mờ | NAFNet qua BasicSR/PyTorch | Tạo ảnh đã khôi phục |
+| Bộ phân loại | Random Forest qua scikit-learn | Phân loại mức độ mờ từ đặc trưng ảnh |
+| Đọc và ghi ảnh | Pillow, OpenCV, NumPy | Nạp cặp ảnh, trích đặc trưng và lưu kết quả |
+| Chỉ số NAFNet | PSNR, SSIM, latency | Đo chất lượng/tốc độ khôi phục |
+| Chỉ số Random Forest | Accuracy, Macro-F1, latency | Đo chất lượng/tốc độ phân loại |
+| Demo/báo cáo | Streamlit, HTML | Trình diễn và trình bày kết quả |
 
-- **Tiêu chí so sánh:** Chạy các phương pháp trên cùng các ảnh test và cặp ảnh
-  tham chiếu; báo cáo số ảnh, PSNR, SSIM và latency theo từng phương pháp.
-- **Tiêu chí chọn kết luận:** Phân tích chất lượng ảnh, các chỉ số định lượng
-  và thời gian suy luận; không khẳng định mô hình tốt hơn nếu chưa có kết quả
-  đánh giá tương ứng.
+#### WHEN — Các giai đoạn
 
-#### WHEN — Các giai đoạn thực hiện
+1. Tạo manifest GoPro và xác nhận split theo sequence.
+2. Huấn luyện NAFNet trên cặp blur/sharp; chọn checkpoint theo validation loss.
+3. Tính MSE cặp train, lấy hai ngưỡng phân vị, trích đặc trưng ảnh và huấn luyện Random Forest.
+4. Đánh giá NAFNet và Random Forest riêng theo nhóm chỉ số tương ứng trên split test.
+5. Sinh gallery demo và báo cáo HTML.
 
-1. **Chuẩn bị dữ liệu:** Kiểm tra cấu trúc GoPro, tạo manifest và xác nhận các
-   cặp blur/sharp theo split.
-2. **Huấn luyện mô hình chính:** Nạp split train và validation, tạo crop huấn
-   luyện 256 × 256, tối ưu NAFNet bằng AdamW với L1 loss và lưu checkpoint có
-   validation loss tốt nhất.
-3. **Chuẩn bị mốc so sánh:** Nạp Wiener Filter và checkpoint DeblurGAN nếu có.
-   Phương pháp không có checkpoint không được ghi nhận như đã đánh giá.
-4. **Đánh giá:** Chạy trên split test, tính PSNR/SSIM và thời gian suy luận,
-   lưu CSV kết quả theo ảnh và bảng tổng hợp.
-5. **Trình bày:** Tạo gallery HTML cho demo ảnh, sinh báo cáo nhiều trang và
-   xem lại nguồn gốc số liệu trước khi trình bày.
-
-#### WHERE — Cấu trúc mã nguồn và dữ liệu
+#### WHERE — Cấu trúc mã nguồn
 
 ```text
 .
-├── app.py                              # Giao diện Streamlit hiện có
-├── config.py                           # Đường dẫn và cấu hình chung
+├── app.py
+├── config.py
 ├── data/
-│   ├── raw/GOPRO_Large/                # Ảnh GoPro gốc, không đưa lên Git
-│   ├── processed/gopro_manifest.csv    # Danh sách cặp ảnh và split
-│   └── scripts/
-│       ├── prepare_gopro.py            # Tạo manifest GoPro
-│       └── eda.py                      # Khảo sát dữ liệu
+│   ├── raw/GOPRO_Large/
+│   ├── processed/gopro_manifest.csv
+│   └── scripts/                    # Chuẩn bị dữ liệu và EDA
 ├── docs/
-│   ├── description/                    # Mô tả, thiết kế và thuật toán
-│   ├── images/                         # Biểu đồ đánh giá
-│   └── report/                         # Báo cáo HTML nhiều trang
-├── models/
-│   ├── algorithms/                     # NAFNet, DeblurGAN, Wiener Filter
-│   └── saved_models/deblurgan/         # Checkpoint DeblurGAN
+│   ├── description/algorithms/     # NAFNet.md và Random Forest.md
+│   └── report/                     # Báo cáo HTML
+├── models/algorithms/
+│   ├── NAFNet.py
+│   └── Random_Forest.py            # Wrapper inference ảnh đơn
 ├── scripts/
-│   ├── gopro_dataset.py                # Dataset và dataloader GoPro
-│   ├── train_nafnet.py                 # Huấn luyện mô hình chính
-│   └── evaluate_deblurring.py          # So sánh và tạo demo HTML
-├── src/                                # Pipeline CNN cũ, inference và metrics
-├── weights/                            # Checkpoint NAFNet
-├── outputs/evaluation_results.csv      # Kết quả thí nghiệm CNN + Wiener cũ
-└── results/                            # CSV đánh giá và gallery demo sinh ra
+│   ├── gopro_dataset.py
+│   ├── train_nafnet.py
+│   ├── train_blur_classifier.py
+│   ├── evaluate_deblurring.py
+│   └── visualize.py
+├── src/
+│   ├── blur_classifier.py
+│   ├── metrics.py
+│   └── report.py
+├── checkpoints/                    # Checkpoint Random Forest
+├── weights/                        # Checkpoint NAFNet
+├── results/                         # Kết quả hiện tại, sinh khi chạy
+└── archive/                         # Đồ án và kết quả thí nghiệm cũ
 ```
 
----
-
-### 4. HOW — LUỒNG XỬ LÝ TỪ ĐẦU VÀO ĐẾN ĐẦU RA
+### 4. HOW — LUỒNG XỬ LÝ
 
 #### Bước 1: Chuẩn bị dữ liệu
 
-- **Đầu vào:** GoPro Large đã giải nén dưới `data/raw/GOPRO_Large/`.
-- **Xử lý:** `data/scripts/prepare_gopro.py` lập manifest cặp ảnh blur/sharp,
-  giữ các split train, validation và test riêng biệt.
-- **Đầu ra:** `data/processed/gopro_manifest.csv`, không sao chép lại ảnh gốc.
+- Đọc GoPro Large từ `data/raw/GOPRO_Large/`.
+- Tạo `data/processed/gopro_manifest.csv`, ghép cặp blur/sharp và giữ split train/valid/test.
 
 #### Bước 2: Huấn luyện NAFNet
 
-- **Đầu vào:** Các cặp ảnh thuộc split train và validation trong manifest.
-- **Xử lý:** Dataset nạp ảnh RGB về `[0, 1]`; crop ngẫu nhiên đồng bộ cho train.
-  NAFNet tối ưu L1 loss bằng AdamW và đánh giá validation sau mỗi epoch.
-- **Đầu ra:** Checkpoint tốt nhất tại
-  `weights/NAFNet-GoPro-width32.pth`.
+- Đọc ảnh RGB, chuẩn hóa về `[0, 1]`, crop train đồng bộ.
+- Tối ưu L1 loss bằng AdamW; lưu checkpoint có validation loss tốt nhất tại `weights/NAFNet-GoPro-width32.pth`.
 
-#### Bước 3: Khôi phục và so sánh mô hình
+#### Bước 3: Huấn luyện Random Forest
 
-- **Đầu vào:** Ảnh blur thuộc split test; checkpoint NAFNet/DeblurGAN nếu chạy
-  các mô hình cần trọng số.
-- **Xử lý:** Chạy Wiener Filter, NAFNet và/hoặc DeblurGAN theo lựa chọn của
-  `scripts/evaluate_deblurring.py`; đối chiếu kết quả với ảnh sharp cùng tên.
-- **Đầu ra:** `results/gopro_test_metrics.csv` chứa kết quả từng ảnh và
-  `results/gopro_test_metrics_summary.csv` chứa số liệu trung bình.
+- Trích đặc trưng độ sáng, Laplacian và gradient từ ảnh blur.
+- Dùng MSE của ảnh blur/sharp trên train để tạo ba nhãn proxy; fit ngưỡng chỉ trên train.
+- Huấn luyện 300 cây quyết định và lưu tại `checkpoints/random_forest_blur_classifier.joblib`.
 
-#### Bước 4: Tạo demo trực quan
+#### Bước 4: Đánh giá
 
-- **Đầu vào:** Một số ảnh test blur/sharp và phương pháp được chọn.
-- **Xử lý:** Chạy `scripts/evaluate_deblurring.py --demo`; chế độ demo mặc định
-  dùng Wiener Filter và ba ảnh để có thể chạy trước khi huấn luyện mô hình sâu.
-- **Đầu ra:** Ảnh so sánh trong `results/demo/images/` và trang
-  `results/demo/index.html`.
+- NAFNet: PSNR, SSIM và latency trên ảnh test.
+- Random Forest: nhãn tham chiếu MSE, accuracy, Macro-F1 và latency trên ảnh test.
+- Kết quả từng ảnh và tổng hợp được ghi vào `results/gopro_test_metrics.csv` và `results/gopro_test_metrics_summary.csv`.
+- Biểu đồ và confusion matrix được tạo bằng `python scripts\visualize.py`.
 
-#### Bước 5: Sinh báo cáo và trình bày
+#### Bước 5: Demo và báo cáo
 
-- **Đầu vào:** CSV đánh giá, manifest và trạng thái checkpoint.
-- **Xử lý:** `generate_report.py` tạo các trang HTML về dữ liệu, pipeline,
-  huấn luyện và đánh giá.
-- **Đầu ra:** `docs/report/index.html` cùng các trang con trong
-  `docs/report/`.
+- `app.py` nhận ảnh blur, hiển thị đầu ra NAFNet và mức mờ dự đoán nếu đã có checkpoint RF.
+- `generate_report.py` sinh các trang HTML; chỉ hiển thị chỉ số tương ứng với từng thuật toán.
 
-> **Lưu ý về phạm vi ứng dụng:** `app.py` hiện là giao diện Streamlit của pipeline
-> CNN + Wiener cũ. Quy trình NAFNet và so sánh ba phương pháp hiện được chạy qua
-> các script trong `scripts/`; không nên mô tả ứng dụng Streamlit hiện tại như
-> giao diện NAFNet nếu chưa nối trực tiếp hai luồng này.
+### 5. CÁCH CHẠY
 
----
-
-### 5. CÁCH CHẠY CÁC THÀNH PHẦN CHÍNH
-
-Từ thư mục gốc của repository:
+Từ thư mục gốc:
 
 ```powershell
 # Tạo manifest GoPro
@@ -184,29 +117,24 @@ python data\scripts\prepare_gopro.py
 # Huấn luyện NAFNet
 python scripts\train_nafnet.py --epochs 100 --device auto
 
-# Chạy demo nhanh bằng Wiener Filter
-python scripts\evaluate_deblurring.py --demo
+# Huấn luyện Random Forest
+python scripts\train_blur_classifier.py
 
-# So sánh các mô hình (cần checkpoint tương ứng cho NAFNet/DeblurGAN)
+# Đánh giá cả hai thuật toán trên tập test
 python scripts\evaluate_deblurring.py --method both
 
-# Sinh báo cáo HTML
+# Tạo demo nhỏ
+python scripts\evaluate_deblurring.py --method both --demo --limit 3
+
+# Sinh báo cáo HTML hoặc chạy giao diện
 python generate_report.py
+streamlit run app.py
 ```
 
-BasicSR cần có trong môi trường để huấn luyện hoặc đánh giá NAFNet. DeblurGAN
-cũng cần checkpoint và các dependency huấn luyện tương ứng. Các checkpoint và
-ảnh dữ liệu lớn không được lưu trong Git.
-
----
+NAFNet cần checkpoint để khử mờ; Random Forest cần checkpoint riêng để phân loại. Có thể chạy từng thuật toán bằng `--method nafnet` hoặc `--method random_forest`.
 
 ### Tài liệu tham khảo
 
-1. S. Nah, T. H. Kim, K. M. Lee, “Deep Multi-scale Convolutional Neural Network
-   for Dynamic Scene Deblurring,” CVPR 2017.
-2. L. Chen et al., “Simple Baselines for Image Restoration,” ECCV 2022.
-   https://arxiv.org/abs/2204.04676
-3. O. Kupyn et al., “DeblurGAN: Blind Motion Deblurring Using Conditional
-   Adversarial Networks,” CVPR 2018. https://arxiv.org/abs/1711.07064
-4. R. C. Gonzalez, R. E. Woods, *Digital Image Processing*, 4th ed., Pearson,
-   2018.
+1. Nah, S., Kim, T. H., & Lee, K. M. (2017). “Deep Multi-scale Convolutional Neural Network for Dynamic Scene Deblurring,” CVPR 2017.
+2. Chen, L. et al. (2022). “Simple Baselines for Image Restoration,” ECCV 2022. https://arxiv.org/abs/2204.04676
+3. Breiman, L. (2001). “Random Forests,” *Machine Learning*, 45, 5–32.

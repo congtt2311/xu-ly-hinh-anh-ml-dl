@@ -48,6 +48,11 @@ pre{overflow-x:auto;padding:14px;border-radius:10px;background:#0f172a;color:#e2
 .chart-value{fill:#0f172a;font-size:13px;font-weight:600}
 .bar-track{fill:#e8eef8}
 .bar{fill:var(--blue)}
+.sample-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.sample-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sample-pair figure{margin:0;min-width:0}
+.sample-pair img{display:block;width:100%;height:auto;border-radius:8px}
+.sample-pair figcaption{margin-top:5px;color:var(--muted);font-size:13px}
 .footer{padding:20px 4px;color:var(--muted);font-size:12px}
 @media(max-width:700px){.layout{margin:14px auto;padding:0 12px}.topbar{align-items:flex-start;flex-direction:column}.hero{padding:25px 21px}section,.panel{padding:17px}}
 @media print{body{background:white}.layout{margin:0 auto}section,.panel{break-inside:avoid;box-shadow:none}}
@@ -62,22 +67,23 @@ pre{overflow-x:auto;padding:14px;border-radius:10px;background:#0f172a;color:#e2
 <a href="03_model_training_report.html" class="">Huấn luyện</a>
 <a href="04_model_evaluation_report.html" class="">Đánh giá</a></nav></div>
 <header class="hero"><span class="eyebrow">02 · NAFNET PIPELINE</span>
-    <h1>Pipeline mô hình chính: NAFNet</h1>
-    <p>NAFNet học ánh xạ trực tiếp từ ảnh blur sang ảnh sharp. Wiener Filter và DeblurGAN được đánh giá riêng làm baseline.</p>
+    <h1>Pipeline NAFNet và Random Forest</h1>
+    <p>NAFNet trực tiếp khôi phục ảnh; Random Forest phân loại mức độ mờ và không tạo ảnh đã khử mờ.</p>
   </header>
   <section><h2>Luồng dữ liệu</h2><div class="steps">
     <div class="step"><b>1. Đọc cặp ảnh</b> — ảnh RGB blur/sharp được chuẩn hóa về [0, 1].</div>
     <div class="step"><b>2. Crop train</b> — crop ngẫu nhiên 256×256 đồng bộ cho ảnh blur/sharp; validation dùng toàn ảnh.</div>
     <div class="step"><b>3. NAFNet</b> — encoder-decoder có NAFBlock, SimpleGate và simplified channel attention dự đoán ảnh khôi phục.</div>
-    <div class="step"><b>4. Padding/crop</b> — kích thước được đệm chia hết cho 8 khi cần; đầu ra được cắt về kích thước ban đầu.</div>
-    <div class="step"><b>5. Đánh giá</b> — so ảnh NAFNet với sharp bằng L1, PSNR và các metric trong benchmark.</div>
+    <div class="step"><b>4. Random Forest</b> — trích đặc trưng độ sáng, Laplacian và gradient để phân loại mức độ mờ.</div>
+    <div class="step"><b>5. Đánh giá</b> — dùng PSNR/SSIM cho NAFNet và accuracy/macro-F1 cho Random Forest.</div>
   </div></section>
   <section><h2>Đầu vào và đầu ra mô hình</h2>
-    <pre>restored = clamp(NAFNet(blur), 0, 1)</pre>
-    <p>Wiener Filter và DeblurGAN không nằm trong đường truyền NAFNet; mỗi baseline xử lý ảnh blur độc lập để so sánh công bằng trên cùng tập test.</p>
-    <p class="muted">Cài đặt NAFNet: <code>scripts/train_nafnet.py</code>; đánh giá so sánh: <code>scripts/evaluate_deblurring.py</code>.</p>
+    <pre>restored = clamp(NAFNet(blur), 0, 1)
+blur_level = RandomForest(features(blur))</pre>
+    <p>Phân loại của Random Forest là thông tin mức độ mờ, không phải đầu ra khử mờ và không được so sánh với NAFNet bằng PSNR/SSIM.</p>
+    <p class="muted">Huấn luyện: <code>scripts/train_nafnet.py</code> và <code>scripts/train_blur_classifier.py</code>; đánh giá: <code>scripts/evaluate_deblurring.py</code>.</p>
   </section>
-  <footer class="footer">Báo cáo dự án xử lý ảnh · Tạo ngày 11/11/2026</footer>
+  <footer class="footer">Báo cáo dự án xử lý ảnh · Tạo ngày 03/12/2026</footer>
 </main>
 </body>
 </html>
