@@ -1,13 +1,22 @@
 import argparse
-import os
 import sys
 from pathlib import Path
 
-import cv2
 import numpy as np
 import torch
+from PIL import Image
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_INPUT = (
+    PROJECT_ROOT
+    / "data"
+    / "raw"
+    / "GOPRO_Large"
+    / "test"
+    / "GOPR0384_11_00"
+    / "blur"
+    / "000001.png"
+)
 if __package__:
     from .nafnet_arch import NAFNet
 else:
@@ -17,7 +26,8 @@ else:
 
 class NAFNetDeblurrer:
     def __init__(self, weights_path: str, use_gpu: bool = True) -> None:
-        if not os.path.isfile(weights_path):
+        weights_path = Path(weights_path)
+        if not weights_path.is_file():
             raise FileNotFoundError(f"Không tìm thấy file trọng số tại: {weights_path}")
 
         self.device = torch.device(
@@ -50,11 +60,12 @@ class NAFNetDeblurrer:
         print("[INFO] Tải mô hình NAFNet thành công!")
 
     def deblur_image(self, image_path: str, output_path: str) -> np.ndarray:
-        img = cv2.imread(image_path, cv2.IMREAD_COLOR)
-        if img is None:
-            raise ValueError(f"Không thể đọc ảnh tại: {image_path}")
+        try:
+            with Image.open(image_path) as source:
+                img = np.asarray(source.convert("RGB"), dtype=np.uint8)
+        except (OSError, ValueError) as error:
+            raise ValueError(f"Không thể đọc ảnh tại: {image_path}") from error
 
-        img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
         img_tensor = (
             torch.from_numpy(img.transpose(2, 0, 1).copy())
             .float()
@@ -80,17 +91,16 @@ class NAFNetDeblurrer:
             .numpy()
             .clip(0, 1)
         )
-        output_img = cv2.cvtColor(
-            np.round(restored * 255).astype(np.uint8), cv2.COLOR_RGB2BGR
-        )
-        output_directory = os.path.dirname(output_path)
-        if output_directory:
-            os.makedirs(output_directory, exist_ok=True)
-        if not cv2.imwrite(output_path, output_img):
-            raise OSError(f"Không thể lưu ảnh khử mờ tại: {output_path}")
+        output_pixels = np.round(restored * 255).astype(np.uint8)
+        output_path = Path(output_path)
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            Image.fromarray(output_pixels).save(output_path)
+        except OSError as error:
+            raise OSError(f"Không thể lưu ảnh khử mờ tại: {output_path}") from error
 
         print(f"[INFO] Đã lưu ảnh khử mờ tại: {output_path}")
-        return cv2.cvtColor(output_img, cv2.COLOR_BGR2RGB)
+        return output_pixels
 
 
 if __name__ == "__main__":
@@ -103,7 +113,12 @@ if __name__ == "__main__":
         type=Path,
         default=PROJECT_ROOT / "weights" / "NAFNet-GoPro-width32.pth",
     )
-    parser.add_argument("--input", type=Path, required=True)
+    parser.add_argument(
+        "--input",
+        type=Path,
+        default=DEFAULT_INPUT,
+        help="Blurry image to restore (defaults to a GoPro test image).",
+    )
     parser.add_argument(
         "--output",
         type=Path,

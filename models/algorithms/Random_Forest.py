@@ -10,6 +10,16 @@ import numpy as np
 from PIL import Image
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_INPUT = (
+    PROJECT_ROOT
+    / "data"
+    / "raw"
+    / "GOPRO_Large"
+    / "test"
+    / "GOPR0384_11_00"
+    / "blur"
+    / "000001.png"
+)
 if __package__ in (None, ""):
     sys.path.insert(0, str(PROJECT_ROOT))
 
@@ -36,7 +46,12 @@ def main() -> None:
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input", type=Path, required=True)
+    parser.add_argument(
+        "--input",
+        type=Path,
+        default=DEFAULT_INPUT,
+        help="Blurry image to classify (defaults to a GoPro test image).",
+    )
     parser.add_argument(
         "--checkpoint",
         type=Path,

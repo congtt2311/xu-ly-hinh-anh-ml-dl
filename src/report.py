@@ -7,10 +7,15 @@ import base64
 import html
 import io
 import math
+import sys
 from datetime import date
 from pathlib import Path
 
 from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[1]
+if __package__ in (None, ""):
+    sys.path.insert(0, str(ROOT))
 
 from config import (
     MANIFEST_PATH,
@@ -20,7 +25,6 @@ from config import (
 )
 
 
-ROOT = Path(__file__).resolve().parents[1]
 PAGES = (
     ("index.html", "Tổng quan"),
     ("01_data_report.html", "Dữ liệu"),
@@ -552,3 +556,8 @@ python scripts/evaluate_deblurring.py --method both</pre>
             encoding="utf-8",
         )
     return report_directory / "index.html"
+
+
+if __name__ == "__main__":
+    report_path = generate_multipage_report()
+    print(f"HTML report saved to: {report_path.relative_to(ROOT)}")

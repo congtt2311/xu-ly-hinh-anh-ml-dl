@@ -72,7 +72,7 @@ pre{overflow-x:auto;padding:14px;border-radius:10px;background:#0f172a;color:#e2
   </header>
   <section><h2>Kết quả trên tập test</h2>
     <div class="table-wrap"><table><thead><tr><th>Thuật toán / nhiệm vụ</th><th>Trạng thái</th><th>Số ảnh</th><th>PSNR (dB) ↑</th><th>SSIM ↑</th><th>Accuracy ↑</th><th>Macro F1 ↑</th><th>Latency (ms/ảnh) ↓</th></tr></thead>
-      <tbody><tr><th>NAFNet · khử mờ</th><td>Chưa có checkpoint</td><td>Chưa đánh giá</td><td>Chưa đánh giá</td><td>Chưa đánh giá</td><td>Chưa đánh giá</td><td>Chưa đánh giá</td><td>Chưa đánh giá</td></tr>
+      <tbody><tr><th>NAFNet · khử mờ</th><td>Có checkpoint · chưa đánh giá</td><td>Chưa đánh giá</td><td>Chưa đánh giá</td><td>Chưa đánh giá</td><td>Chưa đánh giá</td><td>Chưa đánh giá</td><td>Chưa đánh giá</td></tr>
 <tr><th>Random Forest · phân loại mức độ mờ</th><td>Đã đánh giá</td><td>1111</td><td>—</td><td>—</td><td>0.5995</td><td>0.5971</td><td>188.72</td></tr></tbody>
     </table></div>
     <p class="note">Kết quả được đọc từ <code>gopro_test_metrics_summary.csv</code>.</p>
@@ -88,7 +88,7 @@ pre{overflow-x:auto;padding:14px;border-radius:10px;background:#0f172a;color:#e2
     <p>Random Forest dự đoán mức độ mờ nhẹ/vừa/nặng dựa trên đặc trưng ảnh. Nhãn tham chiếu được tạo từ MSE của cặp blur/sharp, với ngưỡng chỉ học từ tập train.</p>
     <p class="muted">Random Forest không khôi phục ảnh; NAFNet mới là thuật toán tạo ảnh đầu ra đã khử mờ.</p>
   </section>
-  <footer class="footer">Báo cáo dự án xử lý ảnh · Tạo ngày 03/12/2026</footer>
+  <footer class="footer">Báo cáo dự án xử lý ảnh · Tạo ngày 04/12/2026</footer>
 </main>
 </body>
 </html>
