@@ -29,12 +29,15 @@ def extract_blur_features(image: np.ndarray) -> np.ndarray:
     if not np.issubdtype(pixels.dtype, np.number) or not np.isfinite(pixels).all():
         raise ValueError("image must contain finite numeric values")
 
-    pixels = pixels.astype(np.float32)
-    if pixels.max() > 1:
-        pixels /= 255.0
+    if pixels.dtype == np.uint8:
+        rgb = pixels
+    else:
+        pixels = pixels.astype(np.float32, copy=False)
+        if pixels.max() > 1:
+            pixels = pixels / 255.0
+        rgb = np.round(np.clip(pixels, 0, 1) * 255).astype(np.uint8)
     gray = cv2.cvtColor(
-        np.round(np.clip(pixels, 0, 1) * 255).astype(np.uint8),
-        cv2.COLOR_RGB2GRAY,
+        rgb, cv2.COLOR_RGB2GRAY
     ).astype(np.float32) / 255.0
 
     laplacian = cv2.Laplacian(gray, cv2.CV_32F, ksize=3)
@@ -98,8 +101,8 @@ def predict_blur_severity(
 ) -> tuple[str, float]:
     """Predict blur severity and confidence for an RGB image."""
     features = extract_blur_features(image).reshape(1, -1)
-    prediction = int(bundle["estimator"].predict(features)[0])
-    probabilities = bundle["estimator"].predict_proba(features)[0]
-    classes = np.asarray(bundle["estimator"].classes_, dtype=np.int64)
-    class_index = int(np.flatnonzero(classes == prediction)[0])
+    estimator = bundle["estimator"]
+    probabilities = estimator.predict_proba(features)[0]
+    class_index = int(np.argmax(probabilities))
+    prediction = int(estimator.classes_[class_index])
     return BLUR_LEVELS[prediction], float(probabilities[class_index])

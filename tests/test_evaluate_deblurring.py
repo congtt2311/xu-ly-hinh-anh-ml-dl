@@ -15,6 +15,7 @@ from src.blur_classifier import (
     BLUR_LEVELS,
     FEATURE_NAMES,
     extract_blur_features,
+    predict_blur_severity,
     severity_labels,
 )
 
@@ -58,6 +59,36 @@ class PredictionNormalizationTests(unittest.TestCase):
 
         self.assertEqual(features.shape, (6,))
         self.assertTrue(np.isfinite(features).all())
+
+    def test_blur_features_match_for_uint8_and_float_inputs(self) -> None:
+        pixels = np.round(self.image * 255).astype(np.uint8)
+        original = pixels.copy()
+
+        integer_features = extract_blur_features(pixels)
+        float_features = extract_blur_features(pixels.astype(np.float32) / 255)
+
+        np.testing.assert_array_equal(integer_features, float_features)
+        np.testing.assert_array_equal(pixels, original)
+
+    def test_blur_prediction_uses_probabilities_once(self) -> None:
+        class ProbabilityOnlyClassifier:
+            classes_ = np.array([0, 2])
+
+            def predict_proba(self, features: np.ndarray) -> np.ndarray:
+                self.features = features
+                return np.array([[0.25, 0.75]])
+
+            def predict(self, features: np.ndarray) -> np.ndarray:
+                raise AssertionError("predict should not run a second inference")
+
+        estimator = ProbabilityOnlyClassifier()
+        level, confidence = predict_blur_severity(
+            self.image, {"estimator": estimator}
+        )
+
+        self.assertEqual(level, BLUR_LEVELS[2])
+        self.assertEqual(confidence, 0.75)
+        self.assertEqual(estimator.features.shape, (1, len(FEATURE_NAMES)))
 
     def test_random_forest_severity_labels_follow_degradation_thresholds(self) -> None:
         labels = severity_labels(

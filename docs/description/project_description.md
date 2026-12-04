@@ -44,6 +44,7 @@ Các thành phần chính:
 - `scripts/evaluate_deblurring.py`: đánh giá NAFNet bằng PSNR/SSIM và Random Forest bằng accuracy/Macro-F1.
 - `src/blur_classifier.py`: trích đặc trưng, tạo nhãn mức độ mờ và dự đoán Random Forest.
 - `models/algorithms/NAFNet.py`: wrapper inference NAFNet.
+- `models/algorithms/nafnet_arch.py`: kiến trúc NAFNet, không phụ thuộc BasicSR.
 - `models/algorithms/Random_Forest.py`: wrapper inference Random Forest cho ảnh đơn.
 - `app.py`: giao diện Streamlit.
 - `src/metrics.py`: các chỉ số ảnh.
@@ -51,7 +52,7 @@ Các thành phần chính:
 
 ## 6. Technology Constraints
 
-- **Ngôn ngữ/thư viện:** Python, PyTorch, BasicSR, scikit-learn, OpenCV, NumPy, scikit-image, Pillow, Streamlit.
+- **Ngôn ngữ/thư viện:** Python, PyTorch, scikit-learn, OpenCV, NumPy, scikit-image, Pillow, Streamlit.
 - **Checkpoint NAFNet:** `weights/NAFNet-GoPro-width32.pth`.
 - **Checkpoint Random Forest:** `checkpoints/random_forest_blur_classifier.joblib`.
 - Các nhãn độ mờ của Random Forest là nhãn proxy suy ra từ MSE cặp blur/sharp; hai ngưỡng phân loại được tính từ split train. Không sử dụng ảnh sharp lúc dự đoán.

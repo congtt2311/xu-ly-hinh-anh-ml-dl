@@ -14,38 +14,35 @@ from typing import Any
 import numpy as np
 import torch
 from PIL import Image
-from sklearn.metrics import accuracy_score, f1_score
 
-try:
-    from skimage.metrics import structural_similarity
-except ImportError:  # pragma: no cover - optional dependency for SSIM fallback
-    def structural_similarity(
-        image_true: np.ndarray,
-        image_pred: np.ndarray,
-        *,
-        channel_axis: int | None = None,
-        data_range: float = 1.0,
-    ) -> float:
-        true = np.asarray(image_true, dtype=np.float32)
-        pred = np.asarray(image_pred, dtype=np.float32)
-        if true.shape != pred.shape:
-            raise ValueError("image_true and image_pred must have the same shape")
-        if channel_axis is not None:
-            true = np.moveaxis(true, channel_axis, -1)
-            pred = np.moveaxis(pred, channel_axis, -1)
-        if true.ndim == 3 and true.shape[-1] in {1, 3, 4}:
-            true = true.reshape(-1, true.shape[-1])
-            pred = pred.reshape(-1, pred.shape[-1])
-            return float(
-                np.mean(
-                    [
-                        1.0 / (1.0 + np.mean((c_true - c_pred) ** 2))
-                        for c_true, c_pred in zip(true, pred)
-                    ]
-                )
+
+def _fallback_structural_similarity(
+    image_true: np.ndarray,
+    image_pred: np.ndarray,
+    *,
+    channel_axis: int | None = None,
+    data_range: float = 1.0,
+) -> float:
+    true = np.asarray(image_true, dtype=np.float32)
+    pred = np.asarray(image_pred, dtype=np.float32)
+    if true.shape != pred.shape:
+        raise ValueError("image_true and image_pred must have the same shape")
+    if channel_axis is not None:
+        true = np.moveaxis(true, channel_axis, -1)
+        pred = np.moveaxis(pred, channel_axis, -1)
+    if true.ndim == 3 and true.shape[-1] in {1, 3, 4}:
+        true = true.reshape(-1, true.shape[-1])
+        pred = pred.reshape(-1, pred.shape[-1])
+        return float(
+            np.mean(
+                [
+                    1.0 / (1.0 + np.mean((c_true - c_pred) ** 2))
+                    for c_true, c_pred in zip(true, pred)
+                ]
             )
-        mse = float(np.mean((true - pred) ** 2))
-        return 1.0 if mse == 0 else float(1.0 / (1.0 + mse / max(data_range, 1.0)))
+        )
+    mse = float(np.mean((true - pred) ** 2))
+    return 1.0 if mse == 0 else float(1.0 / (1.0 + mse / max(data_range, 1.0)))
 
 ROOT = Path(__file__).resolve().parents[1]
 if __package__ in (None, ""):
@@ -95,9 +92,18 @@ def image_metrics(prediction: np.ndarray, target: np.ndarray) -> tuple[float, fl
     target = np.clip(target, 0, 1).astype(np.float32)
     mse = float(np.mean((prediction - target) ** 2))
     psnr = math.inf if mse == 0 else 10 * math.log10(1 / mse)
-    ssim = float(
-        structural_similarity(target, prediction, channel_axis=-1, data_range=1.0)
-    )
+    try:
+        from skimage.metrics import structural_similarity
+    except ImportError:  # pragma: no cover - optional dependency for SSIM fallback
+        ssim = _fallback_structural_similarity(
+            target, prediction, channel_axis=-1, data_range=1.0
+        )
+    else:
+        ssim = float(
+            structural_similarity(
+                target, prediction, channel_axis=-1, data_range=1.0
+            )
+        )
     return psnr, ssim
 
 
@@ -184,12 +190,7 @@ def load_nafnet(checkpoint_path: Path, device: torch.device) -> torch.nn.Module:
             f"NAFNet checkpoint not found: {checkpoint_path}. "
             "Train it first with scripts/train_nafnet.py."
         )
-    try:
-        from scripts.train_nafnet import make_model
-    except ImportError as exc:
-        raise ImportError(
-            "NAFNet evaluation requires BasicSR. Install project requirements first."
-        ) from exc
+    from scripts.train_nafnet import make_model
 
     try:
         checkpoint = torch.load(
@@ -347,6 +348,9 @@ def evaluate(
             print(f"Evaluated {index + 1}/{len(dataset)} test images")
 
     summaries: list[dict[str, Any]] = []
+    if classifier is not None:
+        from sklearn.metrics import accuracy_score, f1_score
+
     if nafnet is not None:
         nafnet_rows = [row for row in results if row["model"] == "nafnet"]
         summaries.append(

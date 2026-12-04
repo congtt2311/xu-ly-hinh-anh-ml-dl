@@ -44,7 +44,7 @@ Nhãn Random Forest được tạo tự động từ MSE của từng cặp blur
 │   ├── images/                    # Biểu đồ và confusion matrix
 │   └── report/                    # Báo cáo HTML
 ├── models/
-│   └── algorithms/                # NAFNet.py và Random_Forest.py
+│   └── algorithms/                # NAFNet, Random Forest và kiến trúc NAFNet
 ├── scripts/
 │   ├── gopro_dataset.py
 │   ├── train_nafnet.py
@@ -68,14 +68,16 @@ Nhãn Random Forest được tạo tự động từ MSE của từng cặp blur
 python -m pip install -r requirements.txt
 ```
 
-BasicSR hiện tương thích với đường huấn luyện NAFNet trên Python 3.10–3.12. Chọn bản PyTorch phù hợp với CPU/GPU.
+NAFNet được đóng gói cùng mã nguồn dự án và không cần cài BasicSR. Cài phiên bản PyTorch phù hợp với Python và CPU/GPU của máy.
 
 ## 5. Huấn luyện
 
 ```powershell
-python scripts\train_nafnet.py --epochs 100 --device auto
+python scripts\train_nafnet.py --epochs 50 --device auto
 python scripts\train_blur_classifier.py
 ```
+
+Huấn luyện NAFNet dùng tối đa 4 CPU threads mặc định; có thể điều chỉnh bằng `--num-threads`. Ảnh được crop trước khi chuyển sang tensor float để giảm RAM tiền xử lý; mặc định dùng 50 epochs và giữ nguyên kích thước mô hình. Huấn luyện trên CPU vẫn có thể mất nhiều ngày.
 
 Checkpoint mặc định:
 
@@ -119,3 +121,13 @@ python generate_report.py
 ```
 
 Mở `docs/report/index.html`. Báo cáo chỉ hiển thị kết quả của NAFNet và Random Forest. Dữ liệu cũ được lưu riêng trong `archive/`.
+
+## 8. Kiểm tra
+
+Từ thư mục gốc, chạy toàn bộ kiểm thử bằng:
+
+```powershell
+python -m pytest -q
+```
+
+Không chạy từng file `.py` trong `src/`, `models/` hoặc `tests/` như chương trình độc lập. Đây là các module được chương trình chính import; riêng test phải chạy qua `pytest`.

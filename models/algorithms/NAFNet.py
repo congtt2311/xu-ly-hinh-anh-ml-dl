@@ -1,39 +1,48 @@
-import torch
-import cv2
-import numpy as np
-import os
 import argparse
+import os
+import sys
 from pathlib import Path
 
+import cv2
+import numpy as np
+import torch
+
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+if __package__:
+    from .nafnet_arch import NAFNet
+else:
+    sys.path.insert(0, str(PROJECT_ROOT))
+    from models.algorithms.nafnet_arch import NAFNet
+
 
 class NAFNetDeblurrer:
-    def __init__(self, weights_path: str, use_gpu: bool = True):
+    def __init__(self, weights_path: str, use_gpu: bool = True) -> None:
         if not os.path.isfile(weights_path):
             raise FileNotFoundError(f"Không tìm thấy file trọng số tại: {weights_path}")
-        try:
-            from basicsr.models.archs.NAFNet_arch import NAFNet
-            from basicsr.utils import img2tensor, tensor2img
-        except ImportError as exc:
-            raise ImportError(
-                "NAFNet cần BasicSR. Cài dependency này trước khi khởi tạo mô hình."
-            ) from exc
 
-        self.img2tensor = img2tensor
-        self.tensor2img = tensor2img
-        self.device = torch.device('cuda' if (use_gpu and torch.cuda.is_available()) else 'cpu')
+        self.device = torch.device(
+            "cuda" if use_gpu and torch.cuda.is_available() else "cpu"
+        )
         print(f"[INFO] Khởi tạo NAFNet trên thiết bị: {self.device.type.upper()}")
 
         self.model = NAFNet(
-            img_channel=3, width=32, middle_blk_num=12,
-            enc_blk_nums=[2, 2, 4, 8], dec_blk_nums=[2, 2, 2, 2]
+            img_channel=3,
+            width=32,
+            middle_blk_num=12,
+            enc_blk_nums=[2, 2, 4, 8],
+            dec_blk_nums=[2, 2, 2, 2],
         ).to(self.device)
 
         print(f"[INFO] Đang tải trọng số từ: {weights_path}")
-        checkpoint = torch.load(weights_path, map_location=self.device)
+        try:
+            checkpoint = torch.load(
+                weights_path, map_location=self.device, weights_only=True
+            )
+        except TypeError:
+            checkpoint = torch.load(weights_path, map_location=self.device)
 
-        if 'params' in checkpoint:
-            self.model.load_state_dict(checkpoint['params'], strict=True)
+        if "params" in checkpoint:
+            self.model.load_state_dict(checkpoint["params"], strict=True)
         else:
             self.model.load_state_dict(checkpoint, strict=True)
 
@@ -46,7 +55,13 @@ class NAFNetDeblurrer:
             raise ValueError(f"Không thể đọc ảnh tại: {image_path}")
 
         img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
-        img_tensor = self.img2tensor(img, bgr2rgb=False, float32=True).unsqueeze(0).to(self.device)
+        img_tensor = (
+            torch.from_numpy(img.transpose(2, 0, 1).copy())
+            .float()
+            .div_(255.0)
+            .unsqueeze(0)
+            .to(self.device)
+        )
         height, width = img_tensor.shape[-2:]
         pad_height = (-height) % 8
         pad_width = (-width) % 8
@@ -55,10 +70,19 @@ class NAFNetDeblurrer:
                 img_tensor, (0, pad_width, 0, pad_height), mode="reflect"
             )
 
-        with torch.no_grad():
+        with torch.inference_mode():
             output_tensor = self.model(img_tensor)[..., :height, :width]
 
-        output_img = self.tensor2img(output_tensor, rgb2bgr=True, min_max=(0, 1))
+        restored = (
+            output_tensor[0]
+            .permute(1, 2, 0)
+            .cpu()
+            .numpy()
+            .clip(0, 1)
+        )
+        output_img = cv2.cvtColor(
+            np.round(restored * 255).astype(np.uint8), cv2.COLOR_RGB2BGR
+        )
         output_directory = os.path.dirname(output_path)
         if output_directory:
             os.makedirs(output_directory, exist_ok=True)
@@ -68,10 +92,11 @@ class NAFNetDeblurrer:
         print(f"[INFO] Đã lưu ảnh khử mờ tại: {output_path}")
         return cv2.cvtColor(output_img, cv2.COLOR_BGR2RGB)
 
-# =====================================================================
-# SỬA LỖI 3: Cập nhật lại đường dẫn trong hàm Main
-# =====================================================================
+
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description="Run NAFNet on one blurry image.")
     parser.add_argument(
         "--weights",

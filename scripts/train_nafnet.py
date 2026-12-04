@@ -3,19 +3,20 @@
 from __future__ import annotations
 
 import argparse
-import importlib
 import math
 import random
+import sys
+import time
 from pathlib import Path
 
 import numpy as np
-try:
-    torch = importlib.import_module("torch")
-except ImportError as exc:
-    raise ImportError(
-        "NAFNet training requires PyTorch. Install it in the active Python environment."
-    ) from exc
+import torch
+from tqdm import tqdm
 functional = torch.nn.functional
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 if __package__:
     from .gopro_dataset import build_gopro_dataloader
@@ -23,17 +24,8 @@ else:
     from gopro_dataset import build_gopro_dataloader
 
 
-ROOT = Path(__file__).resolve().parents[1]
-
-
 def make_model(device: torch.device) -> torch.nn.Module:
-    try:
-        from basicsr.models.archs.NAFNet_arch import NAFNet
-    except ImportError as exc:
-        raise ImportError(
-            "NAFNet training requires BasicSR. Install the project requirements "
-            "before starting training."
-        ) from exc
+    from models.algorithms.nafnet_arch import NAFNet
 
     return NAFNet(
         img_channel=3,
@@ -80,6 +72,8 @@ def train(args: argparse.Namespace) -> None:
         args.device == "auto" and torch.cuda.is_available()
     )
     device = torch.device("cuda" if use_cuda else "cpu")
+    if device.type == "cpu":
+        torch.set_num_threads(args.num_threads)
 
     random.seed(args.seed)
     np.random.seed(args.seed)
@@ -113,7 +107,8 @@ def train(args: argparse.Namespace) -> None:
     for epoch in range(1, args.epochs + 1):
         model.train()
         total_loss = 0.0
-        for batch in train_loader:
+        epoch_started = time.perf_counter()
+        for batch in tqdm(train_loader, desc=f"Epoch {epoch}/{args.epochs}"):
             inputs = batch["input"].to(device)
             targets = batch["target"].to(device)
             optimizer.zero_grad(set_to_none=True)
@@ -128,7 +123,8 @@ def train(args: argparse.Namespace) -> None:
             f"Epoch {epoch}/{args.epochs} "
             f"train_l1={training_loss:.6f} "
             f"valid_l1={validation_loss:.6f} "
-            f"valid_psnr={validation_psnr:.2f} dB"
+            f"valid_psnr={validation_psnr:.2f} dB "
+            f"elapsed={time.perf_counter() - epoch_started:.1f}s"
         )
         if validation_loss < best_loss:
             best_loss = validation_loss
@@ -156,10 +152,16 @@ def main() -> None:
         type=Path,
         default=ROOT / "weights" / "NAFNet-GoPro-width32.pth",
     )
-    parser.add_argument("--epochs", type=int, default=100)
+    parser.add_argument("--epochs", type=int, default=50)
     parser.add_argument("--batch-size", type=int, default=1)
     parser.add_argument("--crop-size", type=int, default=256)
     parser.add_argument("--learning-rate", type=float, default=1e-3)
+    parser.add_argument(
+        "--num-threads",
+        type=int,
+        default=min(4, torch.get_num_threads()),
+        help="CPU worker threads (default: up to 4).",
+    )
     parser.add_argument("--num-workers", type=int, default=0)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
@@ -170,6 +172,8 @@ def main() -> None:
         parser.error("--batch-size must be at least 1")
     if args.num_workers < 0:
         parser.error("--num-workers cannot be negative")
+    if args.num_threads < 1:
+        parser.error("--num-threads must be at least 1")
     if args.learning_rate <= 0:
         parser.error("--learning-rate must be positive")
     try:

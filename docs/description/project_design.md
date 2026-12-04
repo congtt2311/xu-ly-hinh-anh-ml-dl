@@ -29,7 +29,7 @@
 | Thành phần | Lựa chọn | Vai trò |
 |---|---|---|
 | Ngôn ngữ | Python | Pipeline dữ liệu, huấn luyện và đánh giá |
-| Mạng khử mờ | NAFNet qua BasicSR/PyTorch | Tạo ảnh đã khôi phục |
+| Mạng khử mờ | NAFNet/PyTorch (mã kiến trúc trong dự án) | Tạo ảnh đã khôi phục |
 | Bộ phân loại | Random Forest qua scikit-learn | Phân loại mức độ mờ từ đặc trưng ảnh |
 | Đọc và ghi ảnh | Pillow, OpenCV, NumPy | Nạp cặp ảnh, trích đặc trưng và lưu kết quả |
 | Chỉ số NAFNet | PSNR, SSIM, latency | Đo chất lượng/tốc độ khôi phục |
@@ -59,6 +59,7 @@
 │   └── report/                     # Báo cáo HTML
 ├── models/algorithms/
 │   ├── NAFNet.py
+│   ├── nafnet_arch.py
 │   └── Random_Forest.py            # Wrapper inference ảnh đơn
 ├── scripts/
 │   ├── gopro_dataset.py

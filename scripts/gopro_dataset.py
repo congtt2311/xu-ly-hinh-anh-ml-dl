@@ -81,36 +81,43 @@ class GoProDeblurDataset(Dataset[dict[str, Any]]):
         row = self.rows[index]
         blur_path = self._resolve_path(row["blur"], index + 2)
         sharp_path = self._resolve_path(row["sharp"], index + 2)
-        with Image.open(blur_path) as image:
-            blur = np.asarray(image.convert("RGB"), dtype=np.float32) / 255.0
-        with Image.open(sharp_path) as image:
-            sharp = np.asarray(image.convert("RGB"), dtype=np.float32) / 255.0
-        if blur.shape != sharp.shape:
-            raise ValueError(
-                f"Blur/sharp dimensions differ for "
-                f"{row['sequence']}/{blur_path.name}"
-            )
-
-        if self.crop_size is not None:
-            crop_height, crop_width = self.crop_size
-            height, width = blur.shape[:2]
-            if height < crop_height or width < crop_width:
+        with Image.open(blur_path) as blur_image, Image.open(sharp_path) as sharp_image:
+            if blur_image.size != sharp_image.size:
                 raise ValueError(
-                    f"Crop {self.crop_size} exceeds image size {(height, width)} "
-                    f"for {row['sequence']}/{blur_path.name}"
+                    f"Blur/sharp dimensions differ for "
+                    f"{row['sequence']}/{blur_path.name}"
                 )
-            if self.split == "train":
-                top = int(torch.randint(height - crop_height + 1, ()).item())
-                left = int(torch.randint(width - crop_width + 1, ()).item())
-            else:
-                top = (height - crop_height) // 2
-                left = (width - crop_width) // 2
-            blur = blur[top : top + crop_height, left : left + crop_width]
-            sharp = sharp[top : top + crop_height, left : left + crop_width]
 
+            width, height = blur_image.size
+            blur_region = blur_image
+            sharp_region = sharp_image
+            if self.crop_size is not None:
+                crop_height, crop_width = self.crop_size
+                if height < crop_height or width < crop_width:
+                    raise ValueError(
+                        f"Crop {self.crop_size} exceeds image size {(height, width)} "
+                        f"for {row['sequence']}/{blur_path.name}"
+                    )
+                if self.split == "train":
+                    top = int(torch.randint(height - crop_height + 1, ()).item())
+                    left = int(torch.randint(width - crop_width + 1, ()).item())
+                else:
+                    top = (height - crop_height) // 2
+                    left = (width - crop_width) // 2
+                box = (left, top, left + crop_width, top + crop_height)
+                blur_region = blur_image.crop(box)
+                sharp_region = sharp_image.crop(box)
+
+            blur = np.asarray(blur_region.convert("RGB"), dtype=np.uint8)
+            sharp = np.asarray(sharp_region.convert("RGB"), dtype=np.uint8)
+
+        blur_tensor = torch.from_numpy(blur.transpose(2, 0, 1).copy())
+        sharp_tensor = torch.from_numpy(sharp.transpose(2, 0, 1).copy())
+        blur_tensor = blur_tensor.to(torch.float32).div_(255.0)
+        sharp_tensor = sharp_tensor.to(torch.float32).div_(255.0)
         return {
-            "input": torch.from_numpy(blur.transpose(2, 0, 1).copy()),
-            "target": torch.from_numpy(sharp.transpose(2, 0, 1).copy()),
+            "input": blur_tensor,
+            "target": sharp_tensor,
             "sequence": row["sequence"],
             "filename": blur_path.name,
         }
