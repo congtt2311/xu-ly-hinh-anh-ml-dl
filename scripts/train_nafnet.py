@@ -66,12 +66,21 @@ def evaluate(
 def train(args: argparse.Namespace) -> None:
     if args.crop_size % 8:
         raise ValueError("--crop-size must be divisible by 8 for NAFNet")
+    xpu_available = hasattr(torch, "xpu") and torch.xpu.is_available()
     if args.device == "cuda" and not torch.cuda.is_available():
         raise RuntimeError("CUDA was requested but is not available")
-    use_cuda = args.device == "cuda" or (
-        args.device == "auto" and torch.cuda.is_available()
-    )
-    device = torch.device("cuda" if use_cuda else "cpu")
+    if args.device == "xpu" and not xpu_available:
+        raise RuntimeError(
+            "Intel GPU (xpu) was requested but is not available; install the "
+            "PyTorch XPU build and the latest Intel graphics driver"
+        )
+    if args.device == "auto":
+        device_name = (
+            "cuda" if torch.cuda.is_available() else "xpu" if xpu_available else "cpu"
+        )
+    else:
+        device_name = args.device
+    device = torch.device(device_name)
     if device.type == "cpu":
         torch.set_num_threads(args.num_threads)
 
@@ -97,6 +106,9 @@ def train(args: argparse.Namespace) -> None:
     )
     model = make_model(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate)
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+        optimizer, T_max=args.epochs * len(train_loader), eta_min=args.min_learning_rate
+    )
     output_path = args.output
     output_path.parent.mkdir(parents=True, exist_ok=True)
     best_loss = math.inf
@@ -107,23 +119,33 @@ def train(args: argparse.Namespace) -> None:
     for epoch in range(1, args.epochs + 1):
         model.train()
         total_loss = 0.0
+        skipped_steps = 0
         epoch_started = time.perf_counter()
         for batch in tqdm(train_loader, desc=f"Epoch {epoch}/{args.epochs}"):
             inputs = batch["input"].to(device)
             targets = batch["target"].to(device)
             optimizer.zero_grad(set_to_none=True)
             loss = functional.l1_loss(model(inputs), targets)
+            if not torch.isfinite(loss):
+                skipped_steps += 1
+                scheduler.step()
+                continue
             loss.backward()
+            if args.grad_clip > 0:
+                torch.nn.utils.clip_grad_norm_(model.parameters(), args.grad_clip)
             optimizer.step()
+            scheduler.step()
             total_loss += loss.item()
 
         validation_loss, validation_psnr = evaluate(model, valid_loader, device)
-        training_loss = total_loss / len(train_loader)
+        training_loss = total_loss / max(1, len(train_loader) - skipped_steps)
         print(
             f"Epoch {epoch}/{args.epochs} "
             f"train_l1={training_loss:.6f} "
             f"valid_l1={validation_loss:.6f} "
             f"valid_psnr={validation_psnr:.2f} dB "
+            f"lr={scheduler.get_last_lr()[0]:.2e} "
+            f"skipped={skipped_steps} "
             f"elapsed={time.perf_counter() - epoch_started:.1f}s"
         )
         if validation_loss < best_loss:
@@ -155,7 +177,19 @@ def main() -> None:
     parser.add_argument("--epochs", type=int, default=50)
     parser.add_argument("--batch-size", type=int, default=1)
     parser.add_argument("--crop-size", type=int, default=256)
-    parser.add_argument("--learning-rate", type=float, default=1e-3)
+    parser.add_argument("--learning-rate", type=float, default=2e-4)
+    parser.add_argument(
+        "--min-learning-rate",
+        type=float,
+        default=1e-7,
+        help="Final learning rate of the per-step cosine schedule.",
+    )
+    parser.add_argument(
+        "--grad-clip",
+        type=float,
+        default=0.01,
+        help="Max gradient norm; 0 disables clipping.",
+    )
     parser.add_argument(
         "--num-threads",
         type=int,
@@ -164,7 +198,7 @@ def main() -> None:
     )
     parser.add_argument("--num-workers", type=int, default=0)
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
+    parser.add_argument("--device", choices=("auto", "cpu", "cuda", "xpu"), default="auto")
     args = parser.parse_args()
     if args.epochs < 1:
         parser.error("--epochs must be at least 1")
@@ -174,6 +208,10 @@ def main() -> None:
         parser.error("--num-workers cannot be negative")
     if args.num_threads < 1:
         parser.error("--num-threads must be at least 1")
+    if args.grad_clip < 0:
+        parser.error("--grad-clip cannot be negative")
+    if args.min_learning_rate < 0:
+        parser.error("--min-learning-rate cannot be negative")
     if args.learning_rate <= 0:
         parser.error("--learning-rate must be positive")
     try:
