@@ -208,6 +208,30 @@ def load_nafnet(checkpoint_path: Path, device: torch.device) -> torch.nn.Module:
     return model
 
 
+def synchronize(device: torch.device) -> None:
+    """Wait for queued GPU work so inference timings are accurate."""
+    if device.type == "cuda":
+        torch.cuda.synchronize(device)
+    elif device.type == "xpu":
+        torch.xpu.synchronize(device)
+
+
+def resolve_device(requested: str, need_accelerator: bool = True) -> torch.device:
+    xpu_available = hasattr(torch, "xpu") and torch.xpu.is_available()
+    if need_accelerator and requested == "cuda" and not torch.cuda.is_available():
+        raise RuntimeError("CUDA was requested but is not available")
+    if need_accelerator and requested == "xpu" and not xpu_available:
+        raise RuntimeError(
+            "Intel GPU (xpu) was requested but is not available; install the "
+            "PyTorch XPU build and the latest Intel graphics driver"
+        )
+    if requested == "auto":
+        return torch.device(
+            "cuda" if torch.cuda.is_available() else "xpu" if xpu_available else "cpu"
+        )
+    return torch.device(requested)
+
+
 def predict_nafnet(
     model: torch.nn.Module, image: np.ndarray, device: torch.device
 ) -> np.ndarray:
@@ -221,8 +245,7 @@ def predict_nafnet(
         )
     with torch.inference_mode():
         output = model(tensor)[..., :height, :width].clamp(0, 1)
-    if device.type == "cuda":
-        torch.cuda.synchronize(device)
+    synchronize(device)
     return output[0].permute(1, 2, 0).cpu().numpy()
 
 
@@ -231,12 +254,8 @@ def evaluate(
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     run_nafnet = args.method in {"both", "nafnet"}
     run_random_forest = args.method in {"both", "random_forest"}
-    use_cuda = args.device == "cuda" or (
-        args.device == "auto" and torch.cuda.is_available()
-    )
-    if run_nafnet and args.device == "cuda" and not torch.cuda.is_available():
-        raise RuntimeError("CUDA was requested but is not available")
-    device = torch.device("cuda" if use_cuda else "cpu")
+    device = resolve_device(args.device, need_accelerator=run_nafnet)
+    print(f"Device: {device}")
     dataset = GoProDeblurDataset("test", manifest_path=args.manifest)
     if args.limit is not None:
         dataset.rows = dataset.rows[: args.limit]
@@ -276,8 +295,7 @@ def evaluate(
             }
 
         if nafnet is not None:
-            if device.type == "cuda":
-                torch.cuda.synchronize(device)
+            synchronize(device)
             start = time.perf_counter()
             restored = predict_nafnet(nafnet, blurred, device)
             elapsed = time.perf_counter() - start
@@ -459,7 +477,9 @@ def main() -> None:
         default=DEFAULT_RF_CHECKPOINT,
     )
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
-    parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
+    parser.add_argument(
+        "--device", choices=("auto", "cpu", "cuda", "xpu"), default="auto"
+    )
     parser.add_argument(
         "--limit", type=int, help="Evaluate only the first N test images."
     )

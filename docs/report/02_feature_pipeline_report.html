@@ -48,6 +48,10 @@ pre{overflow-x:auto;padding:14px;border-radius:10px;background:#0f172a;color:#e2
 .chart-value{fill:#0f172a;font-size:13px;font-weight:600}
 .bar-track{fill:#e8eef8}
 .bar{fill:var(--blue)}
+.bar.baseline{fill:#94a3b8}
+td.diag{background:#dbeafe;font-weight:700;color:var(--ink)}
+.delta-up{color:var(--green);font-weight:700}
+.delta-down{color:#dc2626;font-weight:700}
 .sample-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
 .sample-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .sample-pair figure{margin:0;min-width:0}
@@ -83,7 +87,7 @@ blur_level = RandomForest(features(blur))</pre>
     <p>Phân loại của Random Forest là thông tin mức độ mờ, không phải đầu ra khử mờ và không được so sánh với NAFNet bằng PSNR/SSIM.</p>
     <p class="muted">Huấn luyện: <code>scripts/train_nafnet.py</code> và <code>scripts/train_blur_classifier.py</code>; đánh giá: <code>scripts/evaluate_deblurring.py</code>.</p>
   </section>
-  <footer class="footer">Báo cáo dự án xử lý ảnh · Tạo ngày 04/12/2026</footer>
+  <footer class="footer">Báo cáo dự án xử lý ảnh · Tạo ngày 05/12/2026</footer>
 </main>
 </body>
 </html>

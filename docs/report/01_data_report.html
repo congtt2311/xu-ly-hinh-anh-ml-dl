@@ -48,6 +48,10 @@ pre{overflow-x:auto;padding:14px;border-radius:10px;background:#0f172a;color:#e2
 .chart-value{fill:#0f172a;font-size:13px;font-weight:600}
 .bar-track{fill:#e8eef8}
 .bar{fill:var(--blue)}
+.bar.baseline{fill:#94a3b8}
+td.diag{background:#dbeafe;font-weight:700;color:var(--ink)}
+.delta-up{color:var(--green);font-weight:700}
+.delta-down{color:#dc2626;font-weight:700}
 .sample-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
 .sample-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .sample-pair figure{margin:0;min-width:0}
@@ -76,7 +80,7 @@ pre{overflow-x:auto;padding:14px;border-radius:10px;background:#0f172a;color:#e2
 <tr><td>Validation</td><td>180</td></tr>
 <tr><td>Test</td><td>1,111</td></tr><tr><th>Tổng</th><th>3,214</th></tr></tbody>
     </table></div><p class="note ok">Manifest có 33 sequence (tính riêng theo từng split); các ảnh blur/sharp được ghép theo cùng tên tệp.</p>
-    <p class="muted">Nguồn manifest: <code>D:\ĐỒ ÁN XLHA\data\processed\gopro_manifest.csv</code>.</p>
+    <p class="muted">Nguồn manifest: <code>D:\xu-ly-hinh-anh-ml-dl\data\processed\gopro_manifest.csv</code>.</p>
   </section>
   <section><h2>Cấu trúc mỗi cặp</h2><div class="steps">
     <div class="step"><b>Blur</b> — ảnh đầu vào bị nhòe chuyển động.</div>
@@ -87,7 +91,7 @@ pre{overflow-x:auto;padding:14px;border-radius:10px;background:#0f172a;color:#e2
     <p>Train và validation được tách theo sequence; tập test giữ riêng để đánh giá NAFNet và độ chính xác phân loại của Random Forest.</p>
     <p class="muted">Các số lượng trên được đọc trực tiếp từ manifest khi tạo báo cáo.</p>
   </section>
-  <footer class="footer">Báo cáo dự án xử lý ảnh · Tạo ngày 04/12/2026</footer>
+  <footer class="footer">Báo cáo dự án xử lý ảnh · Tạo ngày 05/12/2026</footer>
 </main>
 </body>
 </html>

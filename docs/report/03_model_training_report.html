@@ -48,6 +48,10 @@ pre{overflow-x:auto;padding:14px;border-radius:10px;background:#0f172a;color:#e2
 .chart-value{fill:#0f172a;font-size:13px;font-weight:600}
 .bar-track{fill:#e8eef8}
 .bar{fill:var(--blue)}
+.bar.baseline{fill:#94a3b8}
+td.diag{background:#dbeafe;font-weight:700;color:var(--ink)}
+.delta-up{color:var(--green);font-weight:700}
+.delta-down{color:#dc2626;font-weight:700}
 .sample-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
 .sample-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .sample-pair figure{margin:0;min-width:0}
@@ -82,7 +86,7 @@ pre{overflow-x:auto;padding:14px;border-radius:10px;background:#0f172a;color:#e2
   </section>
   <section><h2>Cấu hình huấn luyện trong mã nguồn</h2>
     <div class="grid">
-      <div class="stat"><strong>100</strong><span>epochs mặc định</span></div>
+      <div class="stat"><strong>50</strong><span>epochs mặc định</span></div>
       <div class="stat"><strong>1</strong><span>batch size mặc định</span></div>
       <div class="stat"><strong>256 × 256</strong><span>crop train</span></div>
       <div class="stat"><strong>0.001</strong><span>learning rate</span></div>
@@ -92,7 +96,7 @@ pre{overflow-x:auto;padding:14px;border-radius:10px;background:#0f172a;color:#e2
     <p>Seed mặc định: 42. Checkpoint tốt nhất được chọn theo validation L1.</p>
   </section>
   <section><h2>Checkpoint</h2>
-    <p class="note ok">Đã tìm thấy checkpoint NAFNet: D:\ĐỒ ÁN XLHA\weights\NAFNet-GoPro-width32.pth (116,862,799 bytes).</p>
+    <p class="note ok">Đã tìm thấy checkpoint NAFNet: D:\xu-ly-hinh-anh-ml-dl\weights\NAFNet-GoPro-width32.pth (116,880,661 bytes).</p>
     <p>Đường dẫn mặc định: <code>weights/NAFNet-GoPro-width32.pth</code>.</p>
   </section>
   <section><h2>Random Forest</h2>
@@ -101,12 +105,12 @@ pre{overflow-x:auto;padding:14px;border-radius:10px;background:#0f172a;color:#e2
     Đã tìm thấy checkpoint.</p>
   </section>
   <section><h2>Lệnh chạy</h2>
-    <pre>python scripts/train_nafnet.py --epochs 100 --device auto
+    <pre>python scripts/train_nafnet.py --epochs 50 --device auto
 python scripts/train_blur_classifier.py
 python scripts/evaluate_deblurring.py --method both</pre>
     <p class="muted">Lệnh hướng dẫn; checkpoint và kết quả chỉ được xác nhận khi file thực tế tồn tại.</p>
   </section>
-  <footer class="footer">Báo cáo dự án xử lý ảnh · Tạo ngày 04/12/2026</footer>
+  <footer class="footer">Báo cáo dự án xử lý ảnh · Tạo ngày 05/12/2026</footer>
 </main>
 </body>
 </html>
