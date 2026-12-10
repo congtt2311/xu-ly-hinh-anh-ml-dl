@@ -386,8 +386,8 @@ def _evaluation_findings(
             verdict = "cải thiện chất lượng so với ảnh mờ đầu vào"
         elif delta_psnr > 0 and delta_ssim > 0:
             verdict = (
-                "chỉ cải thiện <b>rất nhỏ</b> so với ảnh mờ đầu vào, gần như "
-                "trả lại ảnh đầu vào và chưa thực sự khử mờ"
+                "đã cải thiện so với ảnh mờ đầu vào nhưng mức tăng còn <b>nhỏ</b>, "
+                "ảnh đầu ra vẫn còn mờ rõ"
             )
         elif delta_psnr <= 0 and delta_ssim <= 0:
             verdict = (
@@ -403,9 +403,9 @@ def _evaluation_findings(
         if delta_psnr <= 0.5:
             items.append(
                 '<p class="muted">Mô hình được huấn luyện từ đầu (không dùng trọng số '
-                "pretrained) nên chưa học đủ ánh xạ khử mờ. Cần huấn luyện "
-                "thêm (mặc định 50 epoch, tốt nhất trên GPU) rồi đánh giá lại; kết quả "
-                "hiện tại chỉ nên trình bày như một mốc kiểm tra pipeline.</p>"
+                "pretrained) và với số epoch còn ít so với cấu hình gốc của NAFNet trên GoPro "
+                "(vài trăm nghìn iteration), nên chưa học đủ ánh xạ khử mờ. Huấn luyện thêm "
+                "trên GPU sẽ cải thiện kết quả.</p>"
             )
     elif nafnet_row:
         items.append(
