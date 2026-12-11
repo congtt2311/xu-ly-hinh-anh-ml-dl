@@ -1,33 +1,33 @@
 # GoPro Motion Deblurring and Blur Classification
 
-Đồ án dùng **NAFNet** để khôi phục ảnh mờ chuyển động và **Random Forest** để phân loại mức độ mờ (nhẹ, trung bình, nặng). Random Forest chỉ phân loại, không thay thế bước khử mờ của NAFNet.
+This project uses **NAFNet** to restore motion-blurred images and **Random Forest** to classify blur severity (mild, moderate, or severe). Random Forest is a classifier only; it does not replace NAFNet's deblurring step.
 
-## 1. Dữ liệu
+## 1. Dataset
 
-Giải nén GoPro Large vào `data/raw/GOPRO_Large/`. Manifest dự án có 3.214 cặp ảnh blur/sharp:
+Extract GoPro Large to `data/raw/GOPRO_Large/`. The project manifest contains 3,214 blurred/sharp image pairs:
 
-| Split | Số cặp |
+| Split | Number of pairs |
 |---|---:|
-| Train | 1.923 |
+| Train | 1,923 |
 | Validation | 180 |
-| Test | 1.111 |
+| Test | 1,111 |
 
-Tạo hoặc cập nhật manifest:
+Create or update the manifest:
 
 ```powershell
 python data\scripts\prepare_gopro.py
 ```
 
-Tập test được giữ riêng, không dùng để huấn luyện.
+The test set is kept separate and is not used for training.
 
-## 2. Thuật toán và đánh giá
+## 2. Algorithms and evaluation
 
-- **NAFNet (Deep Learning):** khôi phục ảnh; đánh giá bằng PSNR, SSIM và thời gian suy luận.
-- **Random Forest (Machine Learning):** phân loại ba mức độ mờ từ đặc trưng ảnh; đánh giá bằng accuracy, Macro-F1 và thời gian suy luận.
+- **NAFNet (Deep Learning):** restores images; evaluated using PSNR, SSIM, and inference time.
+- **Random Forest (Machine Learning):** classifies three blur-severity levels from image features; evaluated using accuracy, Macro-F1, and inference time.
 
-Nhãn Random Forest được tạo tự động từ MSE của từng cặp blur/sharp. Ngưỡng phân loại được tính từ train; nhãn này là proxy, không phải đánh giá chủ quan của con người.
+Random Forest labels are generated automatically from the MSE of each blurred/sharp pair. Classification thresholds are calculated from the training split; these are proxy labels, not subjective human assessments.
 
-## 3. Cấu trúc dự án
+## 3. Project structure
 
 ```text
 .
@@ -36,15 +36,16 @@ Nhãn Random Forest được tạo tự động từ MSE của từng cặp blur
 ├── generate_report.py
 ├── requirements.txt
 ├── data/
-│   ├── raw/GOPRO_Large/           # Dataset gốc, không đưa lên Git
-│   ├── processed/                 # Manifest
-│   └── scripts/                   # Chuẩn bị dữ liệu và EDA
+│   ├── raw/GOPRO_Large/           # Original dataset; not committed to Git
+│   ├── processed/                 # Manifests
+│   └── scripts/                   # Data preparation and EDA
 ├── docs/
-│   ├── description/               # Đặc tả, thiết kế và tài liệu thuật toán
-│   ├── images/                    # Biểu đồ và confusion matrix
-│   └── report/                    # Báo cáo HTML
+│   ├── ai-prompting-log/          # AI usage logs (prompts, results, verification)
+│   ├── description/               # Specifications, design, and algorithm docs
+│   ├── images/                    # Charts and confusion matrices
+│   └── report/                    # HTML reports
 ├── models/
-│   └── algorithms/                # NAFNet, Random Forest và kiến trúc NAFNet
+│   └── algorithms/                # NAFNet, Random Forest, and NAFNet architecture
 ├── scripts/
 │   ├── gopro_dataset.py
 │   ├── train_nafnet.py
@@ -56,78 +57,84 @@ Nhãn Random Forest được tạo tự động từ MSE của từng cặp blur
 │   ├── metrics.py
 │   └── report.py
 ├── tests/
-├── checkpoints/                   # Checkpoint Random Forest
-├── weights/                       # Checkpoint NAFNet
-├── results/                       # Kết quả hiện tại, tạo khi chạy
-└── archive/                       # Đồ án và kết quả thí nghiệm cũ
+├── checkpoints/                   # Random Forest checkpoint
+├── weights/                       # NAFNet checkpoints
+├── results/                       # Current results, generated at runtime
+└── archive/                       # Legacy projects and experiment results
 ```
 
-## 4. Cài đặt
+## 4. Installation
 
 ```powershell
 python -m pip install -r requirements.txt
 ```
 
-NAFNet được đóng gói cùng mã nguồn dự án và không cần cài BasicSR. Cài phiên bản PyTorch phù hợp với Python và CPU/GPU của máy.
+NAFNet is bundled with the project source code and does not require BasicSR. Install a PyTorch version compatible with your Python version and CPU/GPU.
 
-## 5. Huấn luyện
+## 5. Training
 
 ```powershell
 python scripts\train_nafnet.py --epochs 50 --device auto
 python scripts\train_blur_classifier.py
 ```
 
-Huấn luyện NAFNet dùng tối đa 4 CPU threads mặc định; có thể điều chỉnh bằng `--num-threads`. Ảnh được crop trước khi chuyển sang tensor float để giảm RAM tiền xử lý; mặc định dùng 50 epochs và giữ nguyên kích thước mô hình. Huấn luyện trên CPU vẫn có thể mất nhiều ngày.
+NAFNet training uses up to 4 CPU threads by default; adjust this with `--num-threads`. Images are cropped before conversion to float tensors to reduce preprocessing memory use. The default is 50 epochs with the model size unchanged. CPU training may still take several days.
 
-Checkpoint mặc định:
+Default checkpoints:
 
 - NAFNet: `weights/NAFNet-GoPro-width32.pth`
 - Random Forest: `checkpoints/random_forest_blur_classifier.joblib`
 
-## 6. Đánh giá và demo
+## 6. Evaluation and demo
 
-Đánh giá cả hai thuật toán trên cùng tập test:
+Evaluate both algorithms on the same test set:
 
 ```powershell
 python scripts\evaluate_deblurring.py --method both
 ```
 
-Chọn riêng một thuật toán với `--method nafnet` hoặc `--method random_forest`. Chạy demo gallery ba ảnh:
+Calculate the baseline (PSNR/SSIM of the unprocessed blurred image against its sharp target) to determine whether NAFNet actually improves image quality:
+
+```powershell
+python scripts\evaluate_input_baseline.py
+```
+
+Select one algorithm with `--method nafnet` or `--method random_forest`. Generate a three-image demo gallery:
 
 ```powershell
 python scripts\evaluate_deblurring.py --method both --demo --limit 3
 ```
 
-Kết quả nằm trong `results/gopro_test_metrics.csv` và `results/gopro_test_metrics_summary.csv`. PSNR/SSIM chỉ có ý nghĩa cho NAFNet; accuracy/Macro-F1 chỉ có ý nghĩa cho Random Forest.
+Results are saved to `results/gopro_test_metrics.csv` and `results/gopro_test_metrics_summary.csv`. PSNR/SSIM apply only to NAFNet; accuracy/Macro-F1 apply only to Random Forest.
 
-Tạo confusion matrix và báo cáo theo lớp:
+Generate a confusion matrix and per-class report:
 
 ```powershell
 python scripts\visualize.py
 ```
 
-Chạy ứng dụng Streamlit:
+Run the Streamlit app:
 
 ```powershell
 streamlit run app.py
 ```
 
-## 7. Báo cáo
+## 7. Reports
 
-Sinh lại báo cáo HTML:
+Regenerate the HTML reports:
 
 ```powershell
 python generate_report.py
 ```
 
-Mở `docs/report/index.html`. Báo cáo chỉ hiển thị kết quả của NAFNet và Random Forest. Dữ liệu cũ được lưu riêng trong `archive/`.
+Open `docs/report/index.html`. The reports show results for NAFNet and Random Forest only. Legacy data is stored separately in `archive/`.
 
-## 8. Kiểm tra
+## 8. Tests
 
-Từ thư mục gốc, chạy toàn bộ kiểm thử bằng:
+Run the complete test suite from the repository root:
 
 ```powershell
 python -m pytest -q
 ```
 
-Không chạy từng file `.py` trong `src/`, `models/` hoặc `tests/` như chương trình độc lập. Đây là các module được chương trình chính import; riêng test phải chạy qua `pytest`.
+Do not run individual `.py` files in `src/`, `models/`, or `tests/` as standalone programs. These are modules imported by the main programs; tests must be run through `pytest`.
