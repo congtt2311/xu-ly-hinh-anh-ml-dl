@@ -1,6 +1,5 @@
-"""Image-restoration models available in this package."""
+"""Model architectures available in this package."""
 
-from .NAFNet import NAFNetDeblurrer
-from .Random_Forest import RandomForestBlurClassifier
+from .NAFNetarch import NAFNet
 
-__all__ = ["NAFNetDeblurrer", "RandomForestBlurClassifier"]
+__all__ = ["NAFNet"]

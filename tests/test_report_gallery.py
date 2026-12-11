@@ -1,9 +1,12 @@
 import base64
 import csv
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from PIL import Image
 
@@ -46,14 +49,14 @@ class DatasetGalleryTests(unittest.TestCase):
 
         self.assertEqual(gallery.count("data:image/jpeg;base64,"), 6)
         self.assertIn("sequence_0", gallery)
-        self.assertIn("Blur · đầu vào", gallery)
+        self.assertIn("Blurred · input", gallery)
         self.assertIn("Sharp · ground truth", gallery)
-        self.assertIn("không phải dự đoán của NAFNet", gallery)
+        self.assertIn("not NAFNet predictions", gallery)
 
     def test_gallery_reports_missing_manifest(self) -> None:
         gallery = _dataset_gallery(Path("missing-manifest.csv"))
 
-        self.assertIn("chưa được tạo", gallery)
+        self.assertIn("was not generated", gallery)
         self.assertIn("manifest", gallery)
 
     def test_report_uses_task_specific_metrics_for_both_algorithms(self) -> None:
@@ -81,7 +84,7 @@ class DatasetGalleryTests(unittest.TestCase):
         self.assertIn("0.8123", evaluation_html)
         self.assertIn("0.8000", evaluation_html)
         self.assertIn("0.7500", evaluation_html)
-        self.assertIn("không xếp hạng bằng một chỉ số chung", evaluation_html)
+        self.assertIn("should not be ranked using a shared metric", evaluation_html)
 
     def test_wiener_summary_is_not_presented_as_a_current_model_result(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -103,7 +106,7 @@ class DatasetGalleryTests(unittest.TestCase):
                 encoding="utf-8"
             )
 
-        self.assertIn("Chưa có kết quả NAFNet hoặc Random Forest", evaluation_html)
+        self.assertIn("No NAFNet or Random Forest results are available", evaluation_html)
         self.assertNotIn("21.6580", evaluation_html)
 
     def test_missing_summary_is_not_treated_as_results(self) -> None:

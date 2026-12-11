@@ -27,7 +27,7 @@ else:
 
 
 def make_model(device: torch.device) -> torch.nn.Module:
-    from models.algorithms.nafnet_arch import NAFNet
+    from models.algorithms.NAFNetarch import NAFNet
 
     return NAFNet(
         img_channel=3,

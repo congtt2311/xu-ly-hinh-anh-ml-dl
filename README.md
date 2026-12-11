@@ -31,7 +31,7 @@ Random Forest labels are generated automatically from the MSE of each blurred/sh
 
 ```text
 .
-├── app.py
+├── app_test/app.py              # Streamlit app
 ├── config.py
 ├── generate_report.py
 ├── requirements.txt
@@ -93,11 +93,7 @@ Evaluate both algorithms on the same test set:
 python scripts\evaluate_deblurring.py --method both
 ```
 
-Calculate the baseline (PSNR/SSIM of the unprocessed blurred image against its sharp target) to determine whether NAFNet actually improves image quality:
-
-```powershell
-python scripts\evaluate_input_baseline.py
-```
+The baseline (PSNR/SSIM of the unprocessed blurred image against its sharp target) is stored in `results/gopro_test_input_baseline_summary.csv` and is used to check whether NAFNet actually improves image quality.
 
 Select one algorithm with `--method nafnet` or `--method random_forest`. Generate a three-image demo gallery:
 
@@ -116,7 +112,7 @@ python scripts\visualize.py
 Run the Streamlit app:
 
 ```powershell
-streamlit run app.py
+streamlit run app_test\app.py
 ```
 
 ## 7. Reports

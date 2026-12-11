@@ -17,11 +17,10 @@ DEFAULT_INPUT = (
     / "blur"
     / "000001.png"
 )
-if __package__:
-    from .nafnet_arch import NAFNet
-else:
+if not __package__:
     sys.path.insert(0, str(PROJECT_ROOT))
-    from models.algorithms.nafnet_arch import NAFNet
+
+from models.algorithms.NAFNetarch import NAFNet
 
 
 class NAFNetDeblurrer:
