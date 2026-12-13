@@ -121,12 +121,19 @@ be compared as if both methods produced restored images.
 
 ## Exploratory data analysis
 
-After the processed splits are available, run:
+After creating `gopro_manifest.csv`, run:
 
 ```powershell
-python data\scripts\eda.py
+python data\scripts\eda_gopro.py            # all 3,214 pairs
+python data\scripts\eda_gopro.py --limit 20 # quick check: 20 pairs per split
 ```
 
-The script validates the CSV-to-manifest mappings and LR/HR files, then writes
-summary CSVs, sample image statistics, and plots to `data/processed/eda`.
-Generated analysis artifacts are excluded from Git with the processed data.
+For every blur/sharp pair the script computes MSE, PSNR of the blurred input
+against its sharp target, the variance of the Laplacian (sharpness) of both
+images and the mean luminance. It applies the Random Forest labelling rule
+(train-split MSE terciles) to show the blur-severity distribution per split.
+Summary CSVs, `eda_report.txt` and plots are written to
+`data/processed/eda_gopro` (excluded from Git with the processed data).
+
+The earlier super-resolution EDA script (Unsplash LR/HR dataset) is kept for
+reference in `archive/legacy_super_resolution/eda.py`; it does not run on GoPro.
