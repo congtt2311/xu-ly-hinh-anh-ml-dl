@@ -1,13 +1,13 @@
-# Báo cáo HTML
+# HTML Reports
 
-Sinh lại các trang báo cáo từ thư mục gốc:
+Regenerate the report pages from the repository root:
 
 ```powershell
 python generate_report.py
 ```
 
-Báo cáo đọc kết quả từ `results/gopro_test_metrics_summary.csv`. PSNR/SSIM được trình bày cho NAFNet; accuracy/Macro-F1 được trình bày cho Random Forest. Bộ phân loại dự đoán mức độ mờ, không khôi phục ảnh.
+The reports read results from `results/gopro_test_metrics_summary.csv`. PSNR/SSIM are presented for NAFNet; accuracy/Macro-F1 are presented for Random Forest. The classifier predicts blur severity; it does not restore images.
 
-Trang đánh giá nhúng tối đa ba cặp ảnh blur/sharp từ split test GoPro làm ảnh tham chiếu; đó không phải dự đoán của NAFNet. Nếu thiếu manifest hoặc ảnh gốc, báo cáo sẽ hiển thị thông báo thay vì gallery.
+The evaluation page embeds up to three blurred/sharp image pairs from the GoPro test split as references; these are not NAFNet predictions. If the manifest or source images are missing, the report displays a message instead of a gallery.
 
-Dữ liệu của các thí nghiệm cũ đã được chuyển vào `archive/` để tránh nhầm lẫn với kết quả hiện tại trong `results/`.
+Legacy experiment data has been moved to `archive/` to distinguish it from current results in `results/`.

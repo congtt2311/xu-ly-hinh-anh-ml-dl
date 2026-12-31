@@ -1,44 +1,44 @@
-# Sửa lỗi miền giá trị đầu vào khi đánh giá mô hình
+# Fix the Input Range Used During Model Evaluation
 
-> **Mục log tái dựng.** Viết lại sau khi thực hiện, dựa trên lịch sử Git (commit có `Co-authored-by: Copilot`). Prompt là diễn đạt lại theo ý, **không phải nguyên văn**.
+> **Reconstructed log entry.** Written after the work, based on Git history (commits containing `Co-authored-by: Copilot`). The prompt restates the intent and is **not verbatim**.
 
-- **Ngày:** 2026-11-11
-- **Người thực hiện:** Trương Thành Công
-- **Công cụ AI:** GitHub Copilot
-- **Hạng mục:** Đánh giá
-- **Loại log:** Tái dựng
+- **Date:** 2026-11-11
+- **Participant:** Trương Thành Công
+- **AI Tool:** GitHub Copilot
+- **Category:** Evaluation
+- **Log Type:** Reconstructed
 
-## 1. Mục tiêu
+## 1. Objective
 
-PSNR của NAFNet thấp bất thường. Nghi ngờ chuẩn hoá đầu vào sai giữa các mô hình.
+NAFNet's PSNR was unusually low. Input normalization was suspected to differ incorrectly across models.
 
 ## 2. Prompt
 
 ```text
-PSNR của NAFNet thấp hơn nhiều so với công bố. Kiểm tra predict_nafnet và predict_deblurgan
-trong scripts/evaluate_deblurring.py: mỗi mô hình mong đợi đầu vào ở miền [0,1] hay [-1,1]?
-Sửa cho đúng và viết test kiểm tra.
+NAFNet's PSNR is much lower than reported. Inspect predict_nafnet and predict_deblurgan
+in scripts/evaluate_deblurring.py: does each model expect input in [0,1] or [-1,1]?
+Fix the issue and add a test.
 ```
 
 ```text
-Rà lại tài liệu và báo cáo HTML cho khớp tham số dòng lệnh hiện tại (--method both).
+Review the documentation and HTML report so they match the current command-line parameter (--method both).
 ```
 
-## 3. Phản hồi của AI (tóm tắt)
+## 3. AI Response (Summary)
 
-- Chỉ ra phép biến đổi `mul(2).sub(1)` (sang [-1,1]) bị đặt nhầm vào NAFNet; NAFNet dùng [0,1], DeblurGAN dùng [-1,1].
-- Chuyển phép biến đổi sang đúng hàm, thêm test trong `tests/test_evaluate_deblurring.py`.
-- Sửa `--method all` thành `--method both` trong báo cáo.
+- Identified that `mul(2).sub(1)` (conversion to [-1,1]) was incorrectly applied to NAFNet; NAFNet uses [0,1], while DeblurGAN uses [-1,1].
+- Applied the conversion in the correct prediction function and added a test in `tests/test_evaluate_deblurring.py`.
+- Changed `--method all` to `--method both` in the report.
 
-## 4. Kết quả áp dụng
+## 4. Applied Results
 
 - Commit: `dff039b`
 
-## 5. Kiểm chứng
+## 5. Verification
 
-- [x] Chạy `python -m pytest -q`
-- [x] Đánh giá lại trên vài ảnh test, PSNR tăng về mức hợp lý
+- [x] Ran `python -m pytest -q`
+- [x] Re-evaluated several test images; PSNR increased to a reasonable level
 
-## 6. Nhận xét
+## 6. Comments
 
-Mô tả triệu chứng cụ thể (PSNR thấp bất thường) và chỉ đúng hàm nghi ngờ giúp AI tìm lỗi nhanh.
+A specific symptom description (abnormally low PSNR) and the identified suspicious function helped AI find the bug quickly.

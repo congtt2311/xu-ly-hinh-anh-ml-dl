@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="vi">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Báo cáo huấn luyện mô hình | Hệ thống khử mờ ảnh</title>
+  <title>Model Training Report | Image Deblurring System</title>
   <style>
 :root{color-scheme:light;--ink:#172554;--muted:#64748b;--blue:#2563eb;--line:#dbe4f0;--bg:#f3f6fb;--green:#059669;--amber:#b45309}
 *{box-sizing:border-box}
@@ -65,18 +65,18 @@ td.diag{background:#dbeafe;font-weight:700;color:var(--ink)}
 <body>
 <main class="layout">
   <div class="topbar"><a class="brand" href="index.html">GOPRO · DEBLUR REPORT</a>
-    <nav aria-label="Điều hướng báo cáo"><a href="index.html" class="">Tổng quan</a>
-<a href="01_data_report.html" class="">Dữ liệu</a>
+    <nav aria-label="Report navigation"><a href="index.html" class="">Overview</a>
+<a href="01_data_report.html" class="">Dataset</a>
 <a href="02_feature_pipeline_report.html" class="">Pipeline</a>
-<a href="03_model_training_report.html" class="active">Huấn luyện</a>
-<a href="04_model_evaluation_report.html" class="">Đánh giá</a></nav></div>
+<a href="03_model_training_report.html" class="active">Training</a>
+<a href="04_model_evaluation_report.html" class="">Evaluation</a></nav></div>
 <header class="hero"><span class="eyebrow">03 · MODEL TRAINING REPORT</span>
-    <h1>Huấn luyện mô hình chính: NAFNet</h1>
-    <p>NAFNet được huấn luyện để khử mờ; Random Forest học phân loại ba mức độ mờ từ đặc trưng ảnh.</p>
+    <h1>Training the Primary Model: NAFNet</h1>
+    <p>NAFNet is trained for deblurring; Random Forest learns to classify three blur-severity levels from image features.</p>
   </header>
-  <section><h2>Kiến trúc NAFNet</h2>
+  <section><h2>NAFNet architecture</h2>
     <div class="grid">
-      <div class="stat"><strong>Width 32</strong><span>số kênh nền</span></div>
+      <div class="stat"><strong>Width 32</strong><span>base channels</span></div>
       <div class="stat"><strong>12</strong><span>middle NAF blocks</span></div>
       <div class="stat"><strong>2, 2, 4, 8</strong><span>encoder blocks</span></div>
       <div class="stat"><strong>2, 2, 2, 2</strong><span>decoder blocks</span></div>
@@ -84,33 +84,33 @@ td.diag{background:#dbeafe;font-weight:700;color:var(--ink)}
       <div class="stat"><strong>SCA</strong><span>channel attention</span></div>
     </div>
   </section>
-  <section><h2>Cấu hình huấn luyện trong mã nguồn</h2>
+  <section><h2>Training configuration in source code</h2>
     <div class="grid">
-      <div class="stat"><strong>50</strong><span>epochs mặc định</span></div>
-      <div class="stat"><strong>1</strong><span>batch size mặc định</span></div>
-      <div class="stat"><strong>256 × 256</strong><span>crop train</span></div>
+      <div class="stat"><strong>50</strong><span>default epochs</span></div>
+      <div class="stat"><strong>1</strong><span>default batch size</span></div>
+      <div class="stat"><strong>256 × 256</strong><span>training crop</span></div>
       <div class="stat"><strong>0.001</strong><span>learning rate</span></div>
       <div class="stat"><strong>AdamW</strong><span>optimizer</span></div>
       <div class="stat"><strong>L1</strong><span>loss</span></div>
     </div>
-    <p>Seed mặc định: 42. Checkpoint tốt nhất được chọn theo validation L1.</p>
+    <p>Default seed: 42. The best checkpoint is selected by validation L1.</p>
   </section>
   <section><h2>Checkpoint</h2>
-    <p class="note ok">Đã tìm thấy checkpoint NAFNet: D:\xu-ly-hinh-anh-ml-dl\weights\NAFNet-GoPro-width32.pth (116,880,661 bytes).</p>
-    <p>Đường dẫn mặc định: <code>weights/NAFNet-GoPro-width32.pth</code>.</p>
+    <p class="note ok">NAFNet checkpoint found: D:\xu-ly-hinh-anh-ml-dl\weights\NAFNet-GoPro-width32.pth (116,880,661 bytes).</p>
+    <p>Default path: <code>weights/NAFNet-GoPro-width32.pth</code>.</p>
   </section>
   <section><h2>Random Forest</h2>
-    <p>300 cây quyết định, trọng số lớp cân bằng và seed 42. Nhãn mức độ mờ được tạo từ MSE giữa ảnh blur/sharp; ngưỡng phân loại lấy từ tập train.</p>
-    <p>Đường dẫn checkpoint: <code>checkpoints/random_forest_blur_classifier.joblib</code>.
-    Đã tìm thấy checkpoint.</p>
+    <p>300 decision trees, balanced class weights, and seed 42. Blur-severity labels are generated from blurred/sharp-image MSE; classification thresholds are fitted on the training set.</p>
+    <p>Checkpoint path: <code>checkpoints/random_forest_blur_classifier.joblib</code>.
+    Checkpoint found.</p>
   </section>
-  <section><h2>Lệnh chạy</h2>
+  <section><h2>Commands</h2>
     <pre>python scripts/train_nafnet.py --epochs 50 --device auto
 python scripts/train_blur_classifier.py
 python scripts/evaluate_deblurring.py --method both</pre>
-    <p class="muted">Lệnh hướng dẫn; checkpoint và kết quả chỉ được xác nhận khi file thực tế tồn tại.</p>
+    <p class="muted">These are example commands; checkpoints and results are confirmed only when the corresponding files exist.</p>
   </section>
-  <footer class="footer">Báo cáo dự án xử lý ảnh · Tạo ngày 05/12/2026</footer>
+  <footer class="footer">Image processing project report · Generated 2026-12-12</footer>
 </main>
 </body>
 </html>

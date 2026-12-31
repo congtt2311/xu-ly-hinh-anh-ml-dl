@@ -1,37 +1,39 @@
-# Tạo thư mục AI prompting log
+# Create the AI Prompting Log Directory
 
-- **Ngày:** 2026-12-04
-- **Người thực hiện:** <tên thành viên>
-- **Công cụ AI:** Claude Code (Claude Opus 5.5) trong VS Code
-- **Hạng mục:** Tài liệu
-- **Loại log:** Nguyên văn
+- **Date:** 2026-12-04
+- **Participant:** <member name>
+- **AI Tool:** Claude Code (Claude Opus 5.5) in VS Code
+- **Category:** Documentation
+- **Log Type:** Verbatim
 
-## 1. Mục tiêu
+## 1. Objective
 
-Tạo nơi lưu trữ thống nhất cho nhật ký sử dụng AI trong đồ án, phục vụ minh bạch và tái lập.
+Create a unified location for logging AI use in the project to support transparency and reproducibility.
 
 ## 2. Prompt
 
 ```text
-tạo thư mục viết về AI promting log
+create a folder for an AI prompting log
 ```
 
-## 3. Phản hồi của AI (tóm tắt)
+> **Original-language status:** This prompt was originally submitted in Vietnamese. The text above is an English translation, not the original verbatim prompt.
 
-- Đề xuất đặt thư mục trong `docs/` cùng các tài liệu khác của dự án.
-- Tạo `README.md` (mục đích, quy tắc, mục lục), `TEMPLATE.md` (mẫu một mục log) và thư mục `logs/`.
+## 3. AI Response (Summary)
 
-## 4. Kết quả áp dụng
+- Proposed placing the directory under `docs/` with the project's other documentation.
+- Created `README.md` (purpose, rules, table of contents), `TEMPLATE.md` (log-entry template), and the `logs/` directory.
 
-- File thay đổi: `docs/ai-prompting-log/README.md`, `docs/ai-prompting-log/TEMPLATE.md`, `docs/ai-prompting-log/logs/2026-12-04_tao-thu-muc-prompting-log.md`
-- Commit: <chưa commit>
-- Giữ nguyên cấu trúc đề xuất.
+## 4. Applied Results
 
-## 5. Kiểm chứng
+- Changed files: `docs/ai-prompting-log/README.md`, `docs/ai-prompting-log/TEMPLATE.md`, `docs/ai-prompting-log/logs/2026-12-04_tao-thu-muc-prompting-log.md`
+- Commit: <not committed>
+- Preserved the proposed structure.
 
-- [ ] Đã chạy `python -m pytest -q` (không cần: chỉ thay đổi tài liệu)
-- [x] Đã đọc lại nội dung các file
+## 5. Verification
 
-## 6. Nhận xét
+- [ ] Ran `python -m pytest -q` (not needed: documentation-only changes)
+- [x] Reviewed the file contents
 
-Các phiên dùng AI trước đây (NAFNet, Random Forest, báo cáo) chưa được ghi lại; nên bổ sung các mục log tương ứng nếu còn lưu lịch sử hội thoại.
+## 6. Comments
+
+Earlier AI sessions (NAFNet, Random Forest, reporting) had not been recorded; corresponding entries should be added if the conversation history is available.

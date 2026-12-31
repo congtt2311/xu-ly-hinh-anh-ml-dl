@@ -1,49 +1,49 @@
-# Sửa pipeline khử mờ, chọn NAFNet làm mô hình chính, thêm báo cáo HTML
+# Fix the Deblurring Pipeline, Select NAFNet as the Main Model, and Add an HTML Report
 
-> **Mục log tái dựng.** Viết lại sau khi thực hiện, dựa trên lịch sử Git (commit có `Co-authored-by: Copilot`). Prompt là diễn đạt lại theo ý, **không phải nguyên văn**.
+> **Reconstructed log entry.** Written after the work, based on Git history (commits containing `Co-authored-by: Copilot`). The prompt restates the intent and is **not verbatim**.
 
-- **Ngày:** 2026-11-10
-- **Người thực hiện:** Trương Thành Công
-- **Công cụ AI:** GitHub Copilot
-- **Hạng mục:** NAFNet / Đánh giá / Báo cáo
-- **Loại log:** Tái dựng
+- **Date:** 2026-11-10
+- **Participant:** Trương Thành Công
+- **AI Tool:** GitHub Copilot
+- **Category:** NAFNet / Evaluation / Report
+- **Log Type:** Reconstructed
 
-## 1. Mục tiêu
+## 1. Objective
 
-Pipeline đánh giá chạy lỗi khi đổi sang manifest GoPro; cần báo cáo trình bày kết quả và gallery ảnh demo.
+The evaluation pipeline failed after switching to the GoPro manifest; the project needed a report that presented results and a demo image gallery.
 
 ## 2. Prompt
 
 ```text
-evaluate.py đang dùng GoProDataset và TEST_PATH cũ. Sửa để đọc từ manifest,
-thêm tham số --manifest, --limit, --patch-size (0 = ảnh gốc) và kiểm tra giá trị âm.
+evaluate.py is using GoProDataset and the old TEST_PATH. Update it to read from the manifest,
+add --manifest, --limit, and --patch-size (0 = original image) parameters, and check negative values.
 ```
 
 ```text
-Viết generate_report.py và src/report.py sinh báo cáo HTML nhiều trang:
-dữ liệu, pipeline đặc trưng, huấn luyện, đánh giá. Báo cáo không được khẳng định
-đã huấn luyện nếu không tìm thấy checkpoint.
+Write generate_report.py and src/report.py to generate a multi-page HTML report covering:
+data, feature pipeline, training, and evaluation. The report must not claim
+that training occurred if no checkpoint is found.
 ```
 
 ```text
-Đặt NAFNet làm mô hình khử mờ chính trong config và báo cáo.
-Thêm tuỳ chọn --demo vào evaluate_deblurring.py để xuất gallery HTML ảnh blur / kết quả / sharp.
+Set NAFNet as the main deblurring model in the config and report.
+Add a --demo option to evaluate_deblurring.py that exports an HTML gallery of blur/result/sharp images.
 ```
 
-## 3. Phản hồi của AI (tóm tắt)
+## 3. AI Response (Summary)
 
-- Sửa `evaluate.py`, `config.py`, `scripts/gopro_dataset.py`.
-- Sinh 5 trang HTML trong `docs/report/` và hàm gallery demo.
+- Updated `evaluate.py`, `config.py`, and `scripts/gopro_dataset.py`.
+- Generated five HTML pages in `docs/report/` and the demo gallery function.
 
-## 4. Kết quả áp dụng
+## 4. Applied Results
 
 - Commit: `7413740`, `87d6cdf`, `ec29462`
 
-## 5. Kiểm chứng
+## 5. Verification
 
-- [x] Chạy đánh giá với `--limit` nhỏ
-- [x] Mở báo cáo HTML trên trình duyệt
+- [x] Ran evaluation with a small `--limit`
+- [x] Opened the HTML report in a browser
 
-## 6. Nhận xét
+## 6. Comments
 
-Yêu cầu rõ "không khẳng định kết quả khi không có checkpoint" giúp báo cáo không bị số liệu giả.
+Explicitly requiring the report not to claim results without a checkpoint prevented fabricated metrics.

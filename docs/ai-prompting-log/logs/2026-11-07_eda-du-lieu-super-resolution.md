@@ -1,43 +1,43 @@
-# EDA và chuẩn bị dữ liệu super-resolution
+# EDA and Super-Resolution Data Preparation
 
-> **Mục log tái dựng.** Viết lại sau khi thực hiện, dựa trên lịch sử Git (commit có `Co-authored-by: Copilot`). Prompt là diễn đạt lại theo ý, **không phải nguyên văn**.
+> **Reconstructed log entry.** Written after the work, based on Git history (commits containing `Co-authored-by: Copilot`). The prompt restates the intent and is **not verbatim**.
 
-- **Ngày:** 2026-11-07
-- **Người thực hiện:** Trương Thành Công
-- **Công cụ AI:** GitHub Copilot
-- **Hạng mục:** Dữ liệu
-- **Loại log:** Tái dựng
+- **Date:** 2026-11-07
+- **Participant:** Trương Thành Công
+- **AI Tool:** GitHub Copilot
+- **Category:** Data
+- **Log Type:** Reconstructed
 
-## 1. Mục tiêu
+## 1. Objective
 
-Ở giai đoạn đầu, đề tài là super-resolution. Cần script phân tích khám phá dữ liệu (EDA) và chuẩn bị dữ liệu cho bài toán này.
+At the beginning, the project concerned super-resolution. It required an exploratory data analysis (EDA) script and data preparation for this task.
 
 ## 2. Prompt
 
 ```text
-Viết script Python data/scripts/eda.py để phân tích bộ dữ liệu ảnh super-resolution từ file CSV:
-thống kê số lượng ảnh, kích thước, tỉ lệ khung hình, phân bố độ sáng, và vẽ biểu đồ minh hoạ.
-Cập nhật data/README.md mô tả cách chạy.
+Write a Python script, data/scripts/eda.py, to analyze the super-resolution image dataset from the CSV file:
+report the number of images, dimensions, aspect ratios, brightness distribution, and plot charts.
+Update data/README.md with run instructions.
 ```
 
 ```text
-Viết script chuẩn bị dữ liệu: đọc CSV, chia train/validation/test và lưu manifest.
+Write a data preparation script that reads the CSV, splits train/validation/test, and saves the manifest.
 ```
 
-## 3. Phản hồi của AI (tóm tắt)
+## 3. AI Response (Summary)
 
-- Sinh `data/scripts/eda.py` (~430 dòng) gồm các hàm thống kê và vẽ biểu đồ.
-- Bổ sung hướng dẫn trong `data/README.md`.
+- Generated `data/scripts/eda.py` (about 430 lines) with statistics and plotting functions.
+- Added instructions to `data/README.md`.
 
-## 4. Kết quả áp dụng
+## 4. Applied Results
 
 - Commit: `d9170f1`, `010f94a`
-- Phần này sau đó bị loại khi nhóm chuyển sang bài toán khử mờ GoPro.
+- This work was later discarded when the team switched to the GoPro deblurring problem.
 
-## 5. Kiểm chứng
+## 5. Verification
 
-- [x] Chạy script trên dữ liệu thật và xem biểu đồ đầu ra
+- [x] Ran the script on real data and reviewed the output charts
 
-## 6. Nhận xét
+## 6. Comments
 
-AI viết nhanh phần EDA lặp lại nhiều, nhưng đề tài thay đổi nên phần lớn mã không được dùng tiếp. Nên chốt đề tài trước khi sinh nhiều mã.
+AI quickly generated repetitive EDA code, but because the topic changed, most of the code was not reused. The project topic should be finalized before generating substantial code.

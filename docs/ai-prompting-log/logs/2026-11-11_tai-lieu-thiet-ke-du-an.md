@@ -1,47 +1,47 @@
-# Viết README, tài liệu thiết kế và thí nghiệm Wiener Filter
+# Write the README, Project Design Document, and Wiener Filter Experiment
 
-> **Mục log tái dựng.** Viết lại sau khi thực hiện, dựa trên lịch sử Git (commit có `Co-authored-by: Copilot`). Prompt là diễn đạt lại theo ý, **không phải nguyên văn**.
+> **Reconstructed log entry.** Written after the work, based on Git history (commits containing `Co-authored-by: Copilot`). The prompt restates the intent and is **not verbatim**.
 
-- **Ngày:** 2026-11-11
-- **Người thực hiện:** Trương Thành Công
-- **Công cụ AI:** GitHub Copilot
-- **Hạng mục:** Tài liệu
-- **Loại log:** Tái dựng
+- **Date:** 2026-11-11
+- **Participant:** Trương Thành Công
+- **AI Tool:** GitHub Copilot
+- **Category:** Documentation
+- **Log Type:** Reconstructed
 
-## 1. Mục tiêu
+## 1. Objective
 
-Hoàn thiện tài liệu: hướng dẫn sử dụng, thiết kế hệ thống và ghi lại thí nghiệm Wiener Filter.
+Complete the documentation: usage instructions, system design, and a record of the Wiener Filter experiment.
 
 ## 2. Prompt
 
 ```text
-Viết lại README.md bằng tiếng Việt: giới thiệu, dữ liệu, cấu trúc thư mục,
-cài đặt, huấn luyện, đánh giá, báo cáo, kiểm thử. Lệnh dùng cú pháp PowerShell.
+Rewrite README.md in Vietnamese: introduction, data, directory structure,
+installation, training, evaluation, reporting, and testing. Use PowerShell syntax for commands.
 ```
 
 ```text
-Viết docs/description/project_design.md mô tả thiết kế hệ thống khử mờ:
-luồng dữ liệu, các module, đầu vào/đầu ra, chỉ số đánh giá.
+Write docs/description/project_design.md describing the deblurring system design:
+data flow, modules, inputs/outputs, and evaluation metrics.
 ```
 
 ```text
-Bổ sung phần thí nghiệm vào tài liệu Wiener Filter: thiết lập, kết quả PSNR/SSIM, nhận xét hạn chế.
+Add an experiment section to the Wiener Filter documentation: setup, PSNR/SSIM results, and limitations.
 ```
 
-## 3. Phản hồi của AI (tóm tắt)
+## 3. AI Response (Summary)
 
-- Sinh README theo cấu trúc mục đánh số.
-- Sinh `project_design.md` (~210 dòng) và phần thí nghiệm Wiener (~50 dòng).
+- Generated a README with a numbered section structure.
+- Generated `project_design.md` (about 210 lines) and the Wiener experiment section (about 50 lines).
 
-## 4. Kết quả áp dụng
+## 4. Applied Results
 
 - Commit: `cbd2105`, `9fd6fe3`, `2bab332`
 
-## 5. Kiểm chứng
+## 5. Verification
 
-- [x] Đối chiếu số liệu trong tài liệu với file CSV kết quả
-- [x] Chạy thử các lệnh trong README
+- [x] Cross-checked the metrics in the documentation against the result CSV file
+- [x] Tried the commands in the README
 
-## 6. Nhận xét
+## 6. Comments
 
-AI có xu hướng viết chung chung; cần đưa số liệu thật vào prompt hoặc kiểm tra lại sau.
+AI tends to write generic text; real metrics should be included in the prompt or checked afterward.

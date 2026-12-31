@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="vi">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Tổng quan | Hệ thống khử mờ ảnh</title>
+  <title>Overview | Image Deblurring System</title>
   <style>
 :root{color-scheme:light;--ink:#172554;--muted:#64748b;--blue:#2563eb;--line:#dbe4f0;--bg:#f3f6fb;--green:#059669;--amber:#b45309}
 *{box-sizing:border-box}
@@ -65,43 +65,43 @@ td.diag{background:#dbeafe;font-weight:700;color:var(--ink)}
 <body>
 <main class="layout">
   <div class="topbar"><a class="brand" href="index.html">GOPRO · DEBLUR REPORT</a>
-    <nav aria-label="Điều hướng báo cáo"><a href="index.html" class="active">Tổng quan</a>
-<a href="01_data_report.html" class="">Dữ liệu</a>
+    <nav aria-label="Report navigation"><a href="index.html" class="active">Overview</a>
+<a href="01_data_report.html" class="">Dataset</a>
 <a href="02_feature_pipeline_report.html" class="">Pipeline</a>
-<a href="03_model_training_report.html" class="">Huấn luyện</a>
-<a href="04_model_evaluation_report.html" class="">Đánh giá</a></nav></div>
-<header class="hero"><span class="eyebrow">MÔ HÌNH CHÍNH · DEEP LEARNING</span>
-    <h1>NAFNet — khôi phục ảnh mờ GoPro</h1>
-    <p>NAFNet khôi phục ảnh mờ; Random Forest phân loại mức độ mờ qua các đặc trưng ảnh.</p>
+<a href="03_model_training_report.html" class="">Training</a>
+<a href="04_model_evaluation_report.html" class="">Evaluation</a></nav></div>
+<header class="hero"><span class="eyebrow">PRIMARY MODEL · DEEP LEARNING</span>
+    <h1>NAFNet — GoPro Image Deblurring</h1>
+    <p>NAFNet restores blurred images; Random Forest classifies blur severity using image features.</p>
     <div class="pills"><span class="pill">GoPro Large</span>
-      <span class="pill">NAFNet · khử mờ</span>
-      <span class="pill">Random Forest · phân loại mức độ mờ</span>
+      <span class="pill">NAFNet · deblurring</span>
+      <span class="pill">Random Forest · blur classification</span>
       <span class="pill">PSNR · SSIM · Macro F1</span></div>
   </header>
-  <section><h2>Vai trò thuật toán</h2>
+  <section><h2>Algorithm roles</h2>
     <div class="grid">
-      <div class="stat"><strong>NAFNet</strong><span>khôi phục ảnh mờ thành ảnh nét</span></div>
-      <div class="stat"><strong>Random Forest</strong><span>phân loại mức độ mờ nhẹ, vừa hoặc nặng</span></div>
+      <div class="stat"><strong>NAFNet</strong><span>restores blurred images</span></div>
+      <div class="stat"><strong>Random Forest</strong><span>classifies blur as mild, moderate, or severe</span></div>
     </div>
     <p class="note ok">
-      Đã tìm thấy checkpoint của cả hai thuật toán.
+      Checkpoints for both algorithms were found.
     </p>
   </section>
-  <section><h2>Dữ liệu dự án</h2>
+  <section><h2>Project dataset</h2>
     <div class="grid">
-      <div class="stat"><strong>3214</strong><span>cặp ảnh trong manifest</span></div>
-      <div class="stat"><strong>1923</strong><span>cặp train</span></div>
-      <div class="stat"><strong>180</strong><span>cặp validation</span></div>
-      <div class="stat"><strong>1111</strong><span>cặp test</span></div>
+      <div class="stat"><strong>3214</strong><span>image pairs in manifest</span></div>
+      <div class="stat"><strong>1923</strong><span>training pairs</span></div>
+      <div class="stat"><strong>180</strong><span>validation pairs</span></div>
+      <div class="stat"><strong>1111</strong><span>test pairs</span></div>
     </div>
   </section>
-  <section><h2>Các phần trình bày</h2><div class="grid">
-    <a class="link-card" href="01_data_report.html"><b>01 · Dữ liệu</b><span>GoPro, ghép cặp ảnh và chia tập.</span></a>
-    <a class="link-card" href="02_feature_pipeline_report.html"><b>02 · Pipeline</b><span>Khôi phục ảnh và phân loại độ mờ.</span></a>
-    <a class="link-card" href="03_model_training_report.html"><b>03 · Huấn luyện</b><span>NAFNet và Random Forest.</span></a>
-    <a class="link-card" href="04_model_evaluation_report.html"><b>04 · Đánh giá</b><span>Chỉ số khôi phục và phân loại.</span></a>
+  <section><h2>Report sections</h2><div class="grid">
+    <a class="link-card" href="01_data_report.html"><b>01 · Dataset</b><span>GoPro image pairs and data splits.</span></a>
+    <a class="link-card" href="02_feature_pipeline_report.html"><b>02 · Pipeline</b><span>Image restoration and blur classification.</span></a>
+    <a class="link-card" href="03_model_training_report.html"><b>03 · Training</b><span>NAFNet and Random Forest.</span></a>
+    <a class="link-card" href="04_model_evaluation_report.html"><b>04 · Evaluation</b><span>Restoration and classification metrics.</span></a>
   </div></section>
-  <footer class="footer">Báo cáo dự án xử lý ảnh · Tạo ngày 05/12/2026</footer>
+  <footer class="footer">Image processing project report · Generated 2026-12-12</footer>
 </main>
 </body>
 </html>

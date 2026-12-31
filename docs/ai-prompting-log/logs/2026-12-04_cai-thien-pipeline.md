@@ -1,48 +1,48 @@
-# Cải thiện pipeline NAFNet và Random Forest
+# Improve the NAFNet and Random Forest Pipeline
 
-> **Mục log tái dựng.** Viết lại sau khi thực hiện, dựa trên lịch sử Git (commit có `Co-authored-by: Copilot`). Prompt là diễn đạt lại theo ý, **không phải nguyên văn**.
+> **Reconstructed log entry.** Written after the work, based on Git history (commits containing `Co-authored-by: Copilot`). The prompt restates the intent and is **not verbatim**.
 
-- **Ngày:** 2026-12-04
-- **Người thực hiện:** Trương Thành Công
-- **Công cụ AI:** GitHub Copilot
-- **Hạng mục:** NAFNet / Random Forest
-- **Loại log:** Tái dựng
+- **Date:** 2026-12-04
+- **Participant:** Trương Thành Công
+- **AI Tool:** GitHub Copilot
+- **Category:** NAFNet / Random Forest
+- **Log Type:** Reconstructed
 
-## 1. Mục tiêu
+## 1. Objective
 
-Cài BasicSR trên Windows bị lỗi; huấn luyện NAFNet trên CPU tốn RAM và không thấy tiến độ.
+Installing BasicSR on Windows failed; CPU training of NAFNet consumed a lot of RAM and showed no visible progress.
 
 ## 2. Prompt
 
 ```text
-Bỏ phụ thuộc BasicSR: đóng gói kiến trúc NAFNet vào models/algorithms/nafnet_arch.py
-(kèm license gốc) và sửa train_nafnet.py, NAFNet.py import từ đó.
+Remove the BasicSR dependency: package the NAFNet architecture in models/algorithms/nafnet_arch.py
+(including the original license) and update train_nafnet.py and NAFNet.py to import from it.
 ```
 
 ```text
-Tối ưu train_nafnet.py cho CPU: thêm --num-threads (mặc định 4), thanh tiến độ tqdm,
-in thời gian mỗi epoch. Trong gopro_dataset.py hãy crop ảnh trước khi chuyển sang tensor float để giảm RAM.
+Optimize train_nafnet.py for CPU: add --num-threads (default 4), use a tqdm progress bar,
+and print the time for each epoch. In gopro_dataset.py, crop images before converting them to floating-point tensors to reduce RAM usage.
 ```
 
 ```text
-Viết test cho nafnet_arch (kích thước đầu ra), gopro_dataset (crop, ghép cặp blur/sharp) và evaluate_deblurring.
+Write tests for nafnet_arch (output dimensions), gopro_dataset (cropping and pairing blur/sharp images), and evaluate_deblurring.
 ```
 
-## 3. Phản hồi của AI (tóm tắt)
+## 3. AI Response (Summary)
 
-- Thêm `nafnet_arch.py`, `NAFNET_LICENSE.txt`; bỏ BasicSR khỏi `requirements.txt`.
-- Sửa thứ tự crop/chuyển đổi trong dataset, thêm `--num-threads` và `tqdm`.
-- Thêm 3 file test mới.
+- Added `nafnet_arch.py` and `NAFNET_LICENSE.txt`; removed BasicSR from `requirements.txt`.
+- Updated the dataset crop/conversion order and added `--num-threads` and `tqdm`.
+- Added three new test files.
 
-## 4. Kết quả áp dụng
+## 4. Applied Results
 
 - Commit: `159deb3`
 
-## 5. Kiểm chứng
+## 5. Verification
 
-- [x] Chạy `python -m pytest -q`
-- [x] Chạy thử 1 epoch trên CPU để xem RAM và tốc độ
+- [x] Ran `python -m pytest -q`
+- [x] Ran one CPU epoch to check RAM usage and speed
 
-## 6. Nhận xét
+## 6. Comments
 
-Khi sao chép kiến trúc từ mã nguồn mở phải giữ file license. Huấn luyện đầy đủ trên CPU vẫn mất nhiều ngày.
+When copying an open-source architecture, retain the license file. Full CPU training still takes several days.

@@ -1,2 +1,3 @@
-# Xử lý hình ảnh bằng ML và DL
-Dự án so sánh Machine Learning truyền thống và Deep Learning trên CIFAR-10.
+# Image Processing with ML and DL
+
+This project compares traditional Machine Learning and Deep Learning on CIFAR-10.

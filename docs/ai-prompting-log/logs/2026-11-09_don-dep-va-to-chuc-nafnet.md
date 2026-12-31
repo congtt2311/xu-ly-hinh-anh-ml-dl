@@ -1,37 +1,37 @@
-# Dọn dẹp dự án và đưa NAFNet vào package algorithms
+# Clean Up the Project and Move NAFNet into the Algorithms Package
 
-> **Mục log tái dựng.** Viết lại sau khi thực hiện, dựa trên lịch sử Git (commit có `Co-authored-by: Copilot`). Prompt là diễn đạt lại theo ý, **không phải nguyên văn**.
+> **Reconstructed log entry.** Written after the work, based on Git history (commits containing `Co-authored-by: Copilot`). The prompt restates the intent and is **not verbatim**.
 
-- **Ngày:** 2026-11-09
-- **Người thực hiện:** Trương Thành Công
-- **Công cụ AI:** GitHub Copilot
-- **Hạng mục:** NAFNet / Cấu trúc mã
-- **Loại log:** Tái dựng
+- **Date:** 2026-11-09
+- **Participant:** Trương Thành Công
+- **AI Tool:** GitHub Copilot
+- **Category:** NAFNet / Code Structure
+- **Log Type:** Reconstructed
 
-## 1. Mục tiêu
+## 1. Objective
 
-Sau khi gộp nhiều nhánh của các thành viên, mã bị trùng lặp và đặt lộn xộn. Cần thống nhất thư mục `models/algorithms/`.
+After merging several members' branches, the code contained duplicates and was poorly organized. The `models/algorithms/` directory needed to be standardized.
 
 ## 2. Prompt
 
 ```text
-Sau khi merge, repo có nhiều file trùng và file không dùng. Hãy liệt kê file lỗi thời,
-và di chuyển NAFNet vào models/algorithms/ cùng các thuật toán khác, sửa lại các import.
+After the merge, the repository contains duplicate and unused files. List outdated files,
+move NAFNet into models/algorithms/ with the other algorithms, and update the imports.
 ```
 
-## 3. Phản hồi của AI (tóm tắt)
+## 3. AI Response (Summary)
 
-- Đề xuất xoá file trùng, chuyển `nafnet.py` vào `models/algorithms/`.
-- Cập nhật import và `__init__.py`.
+- Proposed deleting duplicate files and moving `nafnet.py` into `models/algorithms/`.
+- Updated imports and `__init__.py`.
 
-## 4. Kết quả áp dụng
+## 4. Applied Results
 
 - Commit: `e983760`, `0060d35`, `9b61c74`
 
-## 5. Kiểm chứng
+## 5. Verification
 
-- [x] Import thử các module sau khi di chuyển
+- [x] Tested module imports after the move
 
-## 6. Nhận xét
+## 6. Comments
 
-AI xử lý tốt việc sửa import hàng loạt; vẫn phải kiểm tra lại các xung đột merge bằng tay.
+AI handled bulk import updates well; merge conflicts still need to be reviewed manually.

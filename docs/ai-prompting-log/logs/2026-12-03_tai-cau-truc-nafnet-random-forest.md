@@ -1,51 +1,51 @@
-# Tái cấu trúc dự án quanh NAFNet và Random Forest
+# Refactor the Project Around NAFNet and Random Forest
 
-> **Mục log tái dựng.** Viết lại sau khi thực hiện, dựa trên lịch sử Git (commit có `Co-authored-by: Copilot`). Prompt là diễn đạt lại theo ý, **không phải nguyên văn**.
+> **Reconstructed log entry.** Written after the work, based on Git history (commits containing `Co-authored-by: Copilot`). The prompt restates the intent and is **not verbatim**.
 
-- **Ngày:** 2026-12-03
-- **Người thực hiện:** Trương Thành Công
-- **Công cụ AI:** GitHub Copilot
-- **Hạng mục:** NAFNet / Random Forest / Cấu trúc mã
-- **Loại log:** Tái dựng
+- **Date:** 2026-12-03
+- **Participant:** Trương Thành Công
+- **AI Tool:** GitHub Copilot
+- **Category:** NAFNet / Random Forest / Code Structure
+- **Log Type:** Reconstructed
 
-## 1. Mục tiêu
+## 1. Objective
 
-Đồ án yêu cầu một thuật toán Deep Learning và một thuật toán Machine Learning. Giữ NAFNet (DL), thêm Random Forest (ML) phân loại mức độ mờ, chuyển Wiener Filter, DeblurGAN và mã cũ vào `archive/`.
+The project requires one Deep Learning algorithm and one Machine Learning algorithm. Keep NAFNet (DL), add Random Forest (ML) to classify blur severity, and move Wiener Filter, DeblurGAN, and old code into `archive/`.
 
 ## 2. Prompt
 
 ```text
-Tái cấu trúc dự án chỉ còn hai thuật toán: NAFNet để khử mờ và Random Forest để phân loại
-mức độ mờ (nhẹ, trung bình, nặng). Chuyển Wiener Filter, DeblurGAN và mã CIFAR-10 cũ vào archive/.
+Refactor the project to keep only two algorithms: NAFNet for deblurring and Random Forest for blur-severity
+classification (light, medium, heavy). Move Wiener Filter, DeblurGAN, and old CIFAR-10 code into archive/.
 ```
 
 ```text
-Viết src/blur_classifier.py trích đặc trưng ảnh (variance of Laplacian, gradient, phổ tần số...)
-và scripts/train_blur_classifier.py huấn luyện Random Forest. Nhãn tạo tự động từ MSE giữa
-ảnh blur và sharp; ngưỡng chia 3 lớp chỉ tính trên tập train để tránh rò rỉ dữ liệu.
+Write src/blur_classifier.py to extract image features (variance of Laplacian, gradient, frequency spectrum, ...)
+and scripts/train_blur_classifier.py to train Random Forest. Generate labels automatically from MSE between
+blur and sharp images; calculate the three-class thresholds only on the training set to avoid data leakage.
 ```
 
 ```text
-Thêm --method nafnet|random_forest|both vào evaluate_deblurring.py, viết scripts/visualize.py
-vẽ confusion matrix, và cập nhật app.py, README, tài liệu thuật toán.
+Add --method nafnet|random_forest|both to evaluate_deblurring.py, write scripts/visualize.py
+to plot the confusion matrix, and update app.py, README, and the algorithm documentation.
 ```
 
-## 3. Phản hồi của AI (tóm tắt)
+## 3. AI Response (Summary)
 
-- Tạo `models/algorithms/Random_Forest.py`, `src/blur_classifier.py`, `scripts/train_blur_classifier.py`, `scripts/visualize.py`.
-- Xoá `train.py`, `predict.py`, `src/wiener.py`, `DeblurGAN.py`...; lưu kết quả cũ trong `archive/`.
-- Viết lại `app.py`, README và tài liệu `2.Random Forest.md`.
+- Created `models/algorithms/Random_Forest.py`, `src/blur_classifier.py`, `scripts/train_blur_classifier.py`, and `scripts/visualize.py`.
+- Removed `train.py`, `predict.py`, `src/wiener.py`, `DeblurGAN.py`, and others; stored old results in `archive/`.
+- Rewrote `app.py`, README, and `2.Random Forest.md`.
 
-## 4. Kết quả áp dụng
+## 4. Applied Results
 
-- Commit: `c1cbb2d` (63 file thay đổi)
+- Commit: `c1cbb2d` (63 files changed)
 
-## 5. Kiểm chứng
+## 5. Verification
 
-- [x] Chạy `python -m pytest -q`
-- [x] Huấn luyện Random Forest, kiểm tra accuracy/Macro-F1 và confusion matrix
-- [x] Xác nhận tập test không dùng để chọn ngưỡng
+- [x] Ran `python -m pytest -q`
+- [x] Trained Random Forest and checked accuracy/Macro-F1 and the confusion matrix
+- [x] Confirmed that the test set was not used to choose thresholds
 
-## 6. Nhận xét
+## 6. Comments
 
-Thay đổi lớn nên chia prompt theo từng phần. Cần ghi rõ trong tài liệu rằng nhãn MSE chỉ là proxy, không phải đánh giá của con người.
+For large changes, prompts should be split into separate parts. The documentation should clearly state that MSE labels are a proxy and not human evaluations.

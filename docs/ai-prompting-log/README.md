@@ -1,51 +1,51 @@
 # AI Prompting Log
 
-Thư mục này ghi lại các lần dùng công cụ AI (Claude, ChatGPT, Copilot, ...) trong quá trình thực hiện đồ án. Mục đích:
+This directory records uses of AI tools (Claude, ChatGPT, Copilot, etc.) during the project. Its purposes are:
 
-- **Minh bạch:** nêu rõ phần nào có hỗ trợ của AI, phần nào do nhóm tự làm.
-- **Tái lập:** lưu lại prompt để có thể lặp lại hoặc cải thiện về sau.
-- **Đánh giá:** ghi nhận kết quả AI đưa ra đã được kiểm chứng, chỉnh sửa hay loại bỏ ra sao.
+- **Transparency:** clearly identify which parts received AI assistance and which were completed by the team.
+- **Reproducibility:** save prompts so they can be repeated or improved later.
+- **Evaluation:** document whether AI results were verified, modified, or discarded.
 
-## Cấu trúc
+## Structure
 
 ```text
 docs/ai-prompting-log/
-├── README.md              # Hướng dẫn (file này)
-├── TEMPLATE.md            # Mẫu cho một mục log
+├── README.md              # Guide (this file)
+├── TEMPLATE.md            # Template for a log entry
 └── logs/
-    └── YYYY-MM-DD_<chu-de>.md
+    └── YYYY-MM-DD_<topic>.md
 ```
 
-Mỗi phiên làm việc với AI là một file trong `logs/`, đặt tên theo ngày và chủ đề ngắn, ví dụ `2026-12-04_nafnet-training.md`.
+Each AI-assisted work session is stored in a file under `logs/`, named with the date and a short topic, for example `2026-12-04_nafnet-training.md`.
 
-## Quy tắc ghi log
+## Logging Rules
 
-1. Sao chép `TEMPLATE.md` vào `logs/` và đổi tên theo quy ước trên.
-2. Ghi **nguyên văn** prompt chính; prompt dài có thể rút gọn nhưng phải giữ ý.
-3. Tóm tắt phản hồi của AI, không cần dán toàn bộ.
-4. Ghi rõ **file/commit bị ảnh hưởng** để đối chiếu với lịch sử Git.
-5. Luôn có phần **kiểm chứng**: đã chạy test, so sánh số liệu hay đọc lại mã chưa.
-6. Không ghi mật khẩu, token, API key hay thông tin cá nhân vào log.
+1. Copy `TEMPLATE.md` into `logs/` and rename it according to the convention above.
+2. Record the main prompt **verbatim**; long prompts may be shortened, but their meaning must be preserved.
+3. Summarize the AI's response; the full response does not need to be pasted.
+4. Record the **affected files/commits** so they can be checked against Git history.
+5. Always include a **verification** section: whether tests were run, metrics were compared, or the generated code was reviewed.
+6. Do not record passwords, tokens, API keys, or personal information in the log.
 
-## Loại log
+## Log Types
 
-- **Nguyên văn:** ghi ngay trong lúc làm, prompt chép đúng như đã gửi.
-- **Tái dựng:** viết lại sau, dựa trên lịch sử Git (các commit có dòng `Co-authored-by: Copilot`). Prompt chỉ là diễn đạt lại ý chính, không phải nguyên văn.
+- **Verbatim:** recorded while the work was in progress, with the prompt copied exactly as submitted.
+- **Reconstructed:** written afterward based on Git history (commits containing `Co-authored-by: Copilot`). The prompt conveys the main intent only and is not verbatim.
 
-Từ 2026-12-04 trở đi, nhóm ghi log nguyên văn.
+From 2026-12-04 onward, the team records logs verbatim.
 
-## Mục lục
+## Table of Contents
 
-| Ngày | Chủ đề | Công cụ | Loại | Commit | File log |
+| Date | Topic | Tool | Type | Commit | Log file |
 |---|---|---|---|---|---|
-| 2026-11-07 | EDA và chuẩn bị dữ liệu super-resolution | GitHub Copilot | Tái dựng | `d9170f1`, `010f94a` | [link](logs/2026-11-07_eda-du-lieu-super-resolution.md) |
-| 2026-11-08 | Chuyển sang khử mờ GoPro, so sánh mô hình | GitHub Copilot | Tái dựng | `fa92c37` | [link](logs/2026-11-08_chuyen-sang-gopro-deblurring.md) |
-| 2026-11-09 | Dọn dẹp, đưa NAFNet vào `models/algorithms` | GitHub Copilot | Tái dựng | `e983760`, `9b61c74` | [link](logs/2026-11-09_don-dep-va-to-chuc-nafnet.md) |
-| 2026-11-10 | Sửa pipeline, NAFNet làm mô hình chính, báo cáo HTML | GitHub Copilot | Tái dựng | `7413740`, `87d6cdf`, `ec29462` | [link](logs/2026-11-10_sua-pipeline-va-bao-cao-html.md) |
-| 2026-11-11 | README, thiết kế dự án, thí nghiệm Wiener | GitHub Copilot | Tái dựng | `cbd2105`, `9fd6fe3`, `2bab332` | [link](logs/2026-11-11_tai-lieu-thiet-ke-du-an.md) |
-| 2026-11-11 | Sửa miền giá trị đầu vào khi đánh giá | GitHub Copilot | Tái dựng | `dff039b` | [link](logs/2026-11-11_sua-mien-gia-tri-danh-gia.md) |
-| 2026-12-03 | Tái cấu trúc quanh NAFNet và Random Forest | GitHub Copilot | Tái dựng | `c1cbb2d` | [link](logs/2026-12-03_tai-cau-truc-nafnet-random-forest.md) |
-| 2026-12-04 | Cải thiện pipeline NAFNet và Random Forest | GitHub Copilot | Tái dựng | `159deb3` | [link](logs/2026-12-04_cai-thien-pipeline.md) |
-| 2026-12-04 | Tạo thư mục AI prompting log | Claude Code | Nguyên văn | — | [link](logs/2026-12-04_tao-thu-muc-prompting-log.md) |
-| 2026-12-04 | Viết và chạy EDA cho GoPro | Claude Code | Nguyên văn | — | [link](logs/2026-12-04_eda-gopro.md) |
-| 2026-12-07 | Lưu lịch sử huấn luyện, dừng sớm, học tiếp từ checkpoint | Claude | Nguyên văn | — | [link](logs/2026-12-07_lich-su-huan-luyen-va-dung-som.md) |
+| 2026-11-07 | EDA and super-resolution data preparation | GitHub Copilot | Reconstructed | `d9170f1`, `010f94a` | [link](logs/2026-11-07_eda-du-lieu-super-resolution.md) |
+| 2026-11-08 | Switch to GoPro deblurring and compare models | GitHub Copilot | Reconstructed | `fa92c37` | [link](logs/2026-11-08_chuyen-sang-gopro-deblurring.md) |
+| 2026-11-09 | Clean up and move NAFNet into `models/algorithms` | GitHub Copilot | Reconstructed | `e983760`, `9b61c74` | [link](logs/2026-11-09_don-dep-va-to-chuc-nafnet.md) |
+| 2026-11-10 | Fix the deblurring pipeline, select NAFNet as the main model, and add an HTML report | GitHub Copilot | Reconstructed | `7413740`, `87d6cdf`, `ec29462` | [link](logs/2026-11-10_sua-pipeline-va-bao-cao-html.md) |
+| 2026-11-11 | README, project design, and Wiener experiment | GitHub Copilot | Reconstructed | `cbd2105`, `9fd6fe3`, `2bab332` | [link](logs/2026-11-11_tai-lieu-thiet-ke-du-an.md) |
+| 2026-11-11 | Fix input range for model evaluation | GitHub Copilot | Reconstructed | `dff039b` | [link](logs/2026-11-11_sua-mien-gia-tri-danh-gia.md) |
+| 2026-12-03 | Refactor around NAFNet and Random Forest | GitHub Copilot | Reconstructed | `c1cbb2d` | [link](logs/2026-12-03_tai-cau-truc-nafnet-random-forest.md) |
+| 2026-12-04 | Improve the NAFNet and Random Forest pipeline | GitHub Copilot | Reconstructed | `159deb3` | [link](logs/2026-12-04_cai-thien-pipeline.md) |
+| 2026-12-04 | Create the AI prompting log directory | Claude Code | Verbatim | — | [link](logs/2026-12-04_tao-thu-muc-prompting-log.md) |
+| 2026-12-04 | Write and run EDA for GoPro | Claude Code | Verbatim | — | [link](logs/2026-12-04_eda-gopro.md) |
+| 2026-12-07 | Save training history, use early stopping, and resume from a checkpoint | Claude | Verbatim | — | [link](logs/2026-12-07_lich-su-huan-luyen-va-dung-som.md) |

@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="vi">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Báo cáo feature pipeline | Hệ thống khử mờ ảnh</title>
+  <title>Feature Pipeline Report | Image Deblurring System</title>
   <style>
 :root{color-scheme:light;--ink:#172554;--muted:#64748b;--blue:#2563eb;--line:#dbe4f0;--bg:#f3f6fb;--green:#059669;--amber:#b45309}
 *{box-sizing:border-box}
@@ -65,29 +65,29 @@ td.diag{background:#dbeafe;font-weight:700;color:var(--ink)}
 <body>
 <main class="layout">
   <div class="topbar"><a class="brand" href="index.html">GOPRO · DEBLUR REPORT</a>
-    <nav aria-label="Điều hướng báo cáo"><a href="index.html" class="">Tổng quan</a>
-<a href="01_data_report.html" class="">Dữ liệu</a>
+    <nav aria-label="Report navigation"><a href="index.html" class="">Overview</a>
+<a href="01_data_report.html" class="">Dataset</a>
 <a href="02_feature_pipeline_report.html" class="active">Pipeline</a>
-<a href="03_model_training_report.html" class="">Huấn luyện</a>
-<a href="04_model_evaluation_report.html" class="">Đánh giá</a></nav></div>
-<header class="hero"><span class="eyebrow">02 · NAFNET PIPELINE</span>
-    <h1>Pipeline NAFNet và Random Forest</h1>
-    <p>NAFNet trực tiếp khôi phục ảnh; Random Forest phân loại mức độ mờ và không tạo ảnh đã khử mờ.</p>
+<a href="03_model_training_report.html" class="">Training</a>
+<a href="04_model_evaluation_report.html" class="">Evaluation</a></nav></div>
+<header class="hero"><span class="eyebrow">02 · FEATURE PIPELINE</span>
+    <h1>NAFNet and Random Forest Pipeline</h1>
+    <p>NAFNet restores images directly; Random Forest classifies blur severity and does not generate deblurred images.</p>
   </header>
-  <section><h2>Luồng dữ liệu</h2><div class="steps">
-    <div class="step"><b>1. Đọc cặp ảnh</b> — ảnh RGB blur/sharp được chuẩn hóa về [0, 1].</div>
-    <div class="step"><b>2. Crop train</b> — crop ngẫu nhiên 256×256 đồng bộ cho ảnh blur/sharp; validation dùng toàn ảnh.</div>
-    <div class="step"><b>3. NAFNet</b> — encoder-decoder có NAFBlock, SimpleGate và simplified channel attention dự đoán ảnh khôi phục.</div>
-    <div class="step"><b>4. Random Forest</b> — trích đặc trưng độ sáng, Laplacian và gradient để phân loại mức độ mờ.</div>
-    <div class="step"><b>5. Đánh giá</b> — dùng PSNR/SSIM cho NAFNet và accuracy/macro-F1 cho Random Forest.</div>
+  <section><h2>Data flow</h2><div class="steps">
+    <div class="step"><b>1. Load image pairs</b> — blurred/sharp RGB images are normalized to [0, 1].</div>
+    <div class="step"><b>2. Training crop</b> — apply synchronized random 256×256 crops to blurred/sharp images; validation uses full images.</div>
+    <div class="step"><b>3. NAFNet</b> — an encoder-decoder with NAFBlocks, SimpleGate, and simplified channel attention predicts the restored image.</div>
+    <div class="step"><b>4. Random Forest</b> — extracts brightness, Laplacian, and gradient features to classify blur severity.</div>
+    <div class="step"><b>5. Evaluation</b> — use PSNR/SSIM for NAFNet and accuracy/Macro-F1 for Random Forest.</div>
   </div></section>
-  <section><h2>Đầu vào và đầu ra mô hình</h2>
+  <section><h2>Model inputs and outputs</h2>
     <pre>restored = clamp(NAFNet(blur), 0, 1)
 blur_level = RandomForest(features(blur))</pre>
-    <p>Phân loại của Random Forest là thông tin mức độ mờ, không phải đầu ra khử mờ và không được so sánh với NAFNet bằng PSNR/SSIM.</p>
-    <p class="muted">Huấn luyện: <code>scripts/train_nafnet.py</code> và <code>scripts/train_blur_classifier.py</code>; đánh giá: <code>scripts/evaluate_deblurring.py</code>.</p>
+    <p>Random Forest classification reports blur severity, not deblurring output, and should not be compared with NAFNet using PSNR/SSIM.</p>
+    <p class="muted">Training: <code>scripts/train_nafnet.py</code> and <code>scripts/train_blur_classifier.py</code>; evaluation: <code>scripts/evaluate_deblurring.py</code>.</p>
   </section>
-  <footer class="footer">Báo cáo dự án xử lý ảnh · Tạo ngày 05/12/2026</footer>
+  <footer class="footer">Image processing project report · Generated 2026-12-12</footer>
 </main>
 </body>
 </html>

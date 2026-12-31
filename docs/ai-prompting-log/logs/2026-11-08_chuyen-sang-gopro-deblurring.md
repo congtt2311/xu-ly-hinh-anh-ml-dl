@@ -1,44 +1,44 @@
-# Chuyển đề tài sang khử mờ GoPro và so sánh mô hình
+# Switch the Project to GoPro Deblurring and Model Comparison
 
-> **Mục log tái dựng.** Viết lại sau khi thực hiện, dựa trên lịch sử Git (commit có `Co-authored-by: Copilot`). Prompt là diễn đạt lại theo ý, **không phải nguyên văn**.
+> **Reconstructed log entry.** Written after the work, based on Git history (commits containing `Co-authored-by: Copilot`). The prompt restates the intent and is **not verbatim**.
 
-- **Ngày:** 2026-11-08
-- **Người thực hiện:** Trương Thành Công
-- **Công cụ AI:** GitHub Copilot
-- **Hạng mục:** Dữ liệu / Đánh giá
-- **Loại log:** Tái dựng
+- **Date:** 2026-11-08
+- **Participant:** Trương Thành Công
+- **AI Tool:** GitHub Copilot
+- **Category:** Data / Evaluation
+- **Log Type:** Reconstructed
 
-## 1. Mục tiêu
+## 1. Objective
 
-Chuyển đề tài sang khử mờ chuyển động trên bộ GoPro, chuẩn bị dữ liệu và khung so sánh các mô hình nhóm đã thêm (Wiener Filter, DeblurGAN, NAFNet).
+Switch the project to motion deblurring with the GoPro dataset, prepare the data, and create a comparison framework for the models added by the team (Wiener Filter, DeblurGAN, and NAFNet).
 
 ## 2. Prompt
 
 ```text
-Dự án chuyển sang bài toán motion deblurring với dataset GoPro Large.
-Viết script tạo manifest các cặp ảnh blur/sharp theo split train/test,
-và một script so sánh các mô hình khử mờ bằng PSNR, SSIM.
+The project is switching to the motion-deblurring task with the GoPro Large dataset.
+Write a script that creates a manifest of blur/sharp image pairs organized by train/test split,
+and a script that compares deblurring models using PSNR and SSIM.
 ```
 
 ```text
-Dọn các file dữ liệu và tài liệu cũ của super-resolution (SRCNN, SRGAN, VDSR) không còn dùng.
+Clean up the old super-resolution data and documentation files (SRCNN, SRGAN, VDSR) that are no longer used.
 ```
 
-## 3. Phản hồi của AI (tóm tắt)
+## 3. AI Response (Summary)
 
-- Đề xuất cấu trúc manifest CSV (đường dẫn blur, sharp, split).
-- Sinh mã đánh giá PSNR/SSIM chung cho nhiều phương pháp.
-- Liệt kê file cũ có thể xoá.
+- Proposed a CSV manifest structure (blur path, sharp path, split).
+- Generated shared PSNR/SSIM evaluation code for multiple methods.
+- Listed old files that could be deleted.
 
-## 4. Kết quả áp dụng
+## 4. Applied Results
 
 - Commit: `fa92c37`, `1adbf7d`, `c492c3b`
 
-## 5. Kiểm chứng
+## 5. Verification
 
-- [x] Kiểm tra số cặp ảnh trong manifest khớp với thư mục dữ liệu
-- [x] Rà lại danh sách file trước khi xoá
+- [x] Verified that the number of image pairs in the manifest matches the data directories
+- [x] Reviewed the file list before deletion
 
-## 6. Nhận xét
+## 6. Comments
 
-Cần tự kiểm tra danh sách file AI đề xuất xoá để tránh mất tài liệu của thành viên khác.
+The file list proposed for deletion should be manually checked to avoid losing other members' documentation.
