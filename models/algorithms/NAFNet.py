@@ -20,11 +20,17 @@ DEFAULT_INPUT = (
 if not __package__:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from models.algorithms.NAFNetarch import NAFNet
+from config import NAFNET_ARCHS, NAFNET_CHECKPOINT_ARCH, NAFNET_CHECKPOINT_PATH
+from scripts.train_nafnet import make_model, predict
 
 
 class NAFNetDeblurrer:
-    def __init__(self, weights_path: str, use_gpu: bool = True) -> None:
+    def __init__(
+        self,
+        weights_path: str,
+        use_gpu: bool = True,
+        arch: str = NAFNET_CHECKPOINT_ARCH,
+    ) -> None:
         weights_path = Path(weights_path)
         if not weights_path.is_file():
             raise FileNotFoundError(f"Không tìm thấy file trọng số tại: {weights_path}")
@@ -34,13 +40,7 @@ class NAFNetDeblurrer:
         )
         print(f"[INFO] Khởi tạo NAFNet trên thiết bị: {self.device.type.upper()}")
 
-        self.model = NAFNet(
-            img_channel=3,
-            width=32,
-            middle_blk_num=12,
-            enc_blk_nums=[2, 2, 4, 8],
-            dec_blk_nums=[2, 2, 2, 2],
-        ).to(self.device)
+        self.model = make_model(self.device, arch)
 
         print(f"[INFO] Đang tải trọng số từ: {weights_path}")
         try:
@@ -72,16 +72,8 @@ class NAFNetDeblurrer:
             .unsqueeze(0)
             .to(self.device)
         )
-        height, width = img_tensor.shape[-2:]
-        pad_height = (-height) % 8
-        pad_width = (-width) % 8
-        if pad_height or pad_width:
-            img_tensor = torch.nn.functional.pad(
-                img_tensor, (0, pad_width, 0, pad_height), mode="reflect"
-            )
-
         with torch.inference_mode():
-            output_tensor = self.model(img_tensor)[..., :height, :width]
+            output_tensor = predict(self.model, img_tensor)
 
         restored = (
             output_tensor[0]
@@ -110,7 +102,13 @@ if __name__ == "__main__":
     parser.add_argument(
         "--weights",
         type=Path,
-        default=PROJECT_ROOT / "weights" / "NAFNet-GoPro-width32.pth",
+        default=NAFNET_CHECKPOINT_PATH,
+    )
+    parser.add_argument(
+        "--arch",
+        choices=sorted(NAFNET_ARCHS),
+        default=NAFNET_CHECKPOINT_ARCH,
+        help="Block layout of the checkpoint (see NAFNET_ARCHS in config.py).",
     )
     parser.add_argument(
         "--input",
@@ -127,5 +125,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if not args.input.is_file():
         parser.error(f"Input image not found: {args.input}")
-    deblurrer = NAFNetDeblurrer(str(args.weights), use_gpu=not args.cpu)
+    deblurrer = NAFNetDeblurrer(
+        str(args.weights), use_gpu=not args.cpu, arch=args.arch
+    )
     deblurrer.deblur_image(str(args.input), str(args.output))

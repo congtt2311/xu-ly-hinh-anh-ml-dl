@@ -26,12 +26,19 @@ from config import (
 
 
 PAGES = (
-    ("index.html", "Tổng quan"),
-    ("01_data_report.html", "Dữ liệu"),
+    ("index.html", "Overview"),
+    ("01_data_report.html", "Dataset"),
     ("02_feature_pipeline_report.html", "Pipeline"),
-    ("03_model_training_report.html", "Huấn luyện"),
-    ("04_model_evaluation_report.html", "Đánh giá"),
+    ("03_model_training_report.html", "Training"),
+    ("04_model_evaluation_report.html", "Evaluation"),
 )
+
+SEVERITY_LABELS = {"Nhẹ": "Mild", "Trung bình": "Moderate", "Nặng": "Severe"}
+
+
+def _display_severity(level: str) -> str:
+    return SEVERITY_LABELS.get(level, level)
+
 
 STYLES = """
 :root{color-scheme:light;--ink:#172554;--muted:#64748b;--blue:#2563eb;--line:#dbe4f0;--bg:#f3f6fb;--green:#059669;--amber:#b45309}
@@ -152,7 +159,7 @@ def _read_results(csv_path: Path) -> list[dict[str, str]]:
 
 def _read_dataset_summary(manifest_path: Path) -> tuple[dict[str, int], int, str | None]:
     if not manifest_path.is_file():
-        return {}, 0, f"Không tìm thấy manifest: {manifest_path}"
+        return {}, 0, f"Manifest not found: {manifest_path}"
 
     counts: dict[str, int] = {}
     sequences: set[str] = set()
@@ -185,9 +192,10 @@ def _image_data_uri(image_path: Path) -> str:
 def _dataset_gallery(manifest_path: Path) -> str:
     if not manifest_path.is_file():
         return (
-            '<p class="note">Ảnh minh họa chưa được tạo vì không tìm thấy '
+            '<p class="note">The sample gallery was not generated because the '
+            "manifest was not found: "
             f"manifest <code>{html.escape(str(manifest_path))}</code>. "
-            "Hãy chuẩn bị dataset GoPro rồi sinh lại báo cáo.</p>"
+            "Prepare the GoPro dataset and regenerate the report.</p>"
         )
 
     with manifest_path.open(newline="", encoding="utf-8") as file:
@@ -210,7 +218,7 @@ def _dataset_gallery(manifest_path: Path) -> str:
                 break
 
     if not examples:
-        return '<p class="note">Manifest không có cặp ảnh test để minh họa.</p>'
+        return '<p class="note">The manifest contains no test image pairs to display.</p>'
 
     cards = []
     for row in examples:
@@ -221,7 +229,7 @@ def _dataset_gallery(manifest_path: Path) -> str:
                 raise ValueError(f"Invalid {field} path in GoPro manifest: {row[field]}")
             image_path = (ROOT / relative_path).resolve()
             try:
-                image_path.relative_to(ROOT)
+                image_path.relative_to(ROOT.resolve())
             except ValueError as exc:
                 raise ValueError(
                     f"{field} path escapes project root in GoPro manifest: {row[field]}"
@@ -231,25 +239,25 @@ def _dataset_gallery(manifest_path: Path) -> str:
         blur_path, sharp_path = paths
         if not blur_path.is_file() or not sharp_path.is_file():
             return (
-                '<p class="note">Không thể nhúng ảnh minh họa: thiếu ảnh GoPro '
-                f"trong cặp <code>{html.escape(row['sequence'])}/"
+                '<p class="note">Unable to embed sample images: a GoPro image is '
+                f"missing from pair <code>{html.escape(row['sequence'])}/"
                 f"{html.escape(Path(row['blur']).name)}</code>. "
-                "Hãy khôi phục dataset rồi sinh lại báo cáo.</p>"
+                "Restore the dataset and regenerate the report.</p>"
             )
 
         title = html.escape(f"{row['sequence']} · {Path(row['blur']).name}")
         cards.append(
             f'<article class="stat"><h3>{title}</h3><div class="sample-pair">'
             f'<figure><img src="{_image_data_uri(blur_path)}" '
-            'alt="Ảnh blur đầu vào"><figcaption>Blur · đầu vào</figcaption></figure>'
+            'alt="Blurred input image"><figcaption>Blurred · input</figcaption></figure>'
             f'<figure><img src="{_image_data_uri(sharp_path)}" '
-            'alt="Ảnh sharp tham chiếu"><figcaption>Sharp · ground truth</figcaption></figure>'
+            'alt="Sharp reference image"><figcaption>Sharp · ground truth</figcaption></figure>'
             "</div></article>"
         )
 
     return (
-        '<p class="muted">Các cặp ảnh được lấy trực tiếp từ split test GoPro. '
-        "Đây là ảnh dữ liệu tham chiếu, không phải dự đoán của NAFNet.</p>"
+        '<p class="muted">Image pairs are taken directly from the GoPro test split. '
+        "They are reference dataset images, not NAFNet predictions.</p>"
         f'<div class="sample-grid">{"".join(cards)}</div>'
     )
 
@@ -318,13 +326,13 @@ def _random_forest_details_html(
 ) -> str:
     if not class_report and not confusion:
         return (
-            '<p class="note">Chưa có báo cáo theo lớp; chạy '
-            "<code>python scripts/visualize.py</code> sau khi đánh giá.</p>"
+            '<p class="note">No per-class report is available; run '
+            "<code>python scripts/visualize.py</code> after evaluation.</p>"
         )
     parts = []
     if class_report:
         body = "".join(
-            f"<tr><th>{html.escape(row['level'])}</th>"
+            f"<tr><th>{html.escape(_display_severity(row['level']))}</th>"
             + "".join(
                 f"<td>{float(row[key]):.4f}</td>"
                 for key in ("precision", "recall", "f1_score")
@@ -333,17 +341,20 @@ def _random_forest_details_html(
             for row in class_report
         )
         parts.append(
-            "<h3>Chỉ số theo lớp</h3>"
-            '<div class="table-wrap"><table><thead><tr><th>Mức độ mờ</th>'
-            "<th>Precision</th><th>Recall</th><th>F1</th><th>Số ảnh</th></tr></thead>"
+            "<h3>Per-class metrics</h3>"
+            '<div class="table-wrap"><table><thead><tr><th>Blur severity</th>'
+            "<th>Precision</th><th>Recall</th><th>F1</th><th>Images</th></tr></thead>"
             f"<tbody>{body}</tbody></table></div>"
         )
     if confusion:
         levels = [key for key in confusion[0] if key != "true_level"]
-        head = "".join(f"<th>Dự đoán: {html.escape(level)}</th>" for level in levels)
+        head = "".join(
+            f"<th>Predicted: {html.escape(_display_severity(level))}</th>"
+            for level in levels
+        )
         diagonal = ' class="diag"'
         body = "".join(
-            f"<tr><th>Thực tế: {html.escape(row['true_level'])}</th>"
+            f"<tr><th>Actual: {html.escape(_display_severity(row['true_level']))}</th>"
             + "".join(
                 f"<td{diagonal if level == row['true_level'] else ''}>"
                 f"{html.escape(row[level])}</td>"
@@ -356,7 +367,7 @@ def _random_forest_details_html(
             '<h3 style="margin-top:18px">Confusion matrix</h3>'
             f'<div class="table-wrap"><table><thead><tr><th></th>{head}</tr></thead>'
             f"<tbody>{body}</tbody></table></div>"
-            '<p class="caption">Ô tô đậm là dự đoán đúng.</p>'
+            '<p class="caption">Bold cells indicate correct predictions.</p>'
         )
     return "".join(parts)
 
@@ -371,50 +382,51 @@ def _evaluation_findings(
     items = []
     epoch = checkpoint_info.get("epoch") if checkpoint_info else None
     epoch_text = (
-        f"(checkpoint tốt nhất tại epoch {int(epoch)})" if epoch is not None else "với checkpoint hiện tại"
+        f"(best checkpoint at epoch {int(epoch)})" if epoch is not None else "with the current checkpoint"
     )
     if nafnet_row and baseline and int(nafnet_row["images"]) != baseline["images"]:
         items.append(
-            f"<p>NAFNet mới được đánh giá trên {html.escape(nafnet_row['images'])} ảnh, "
-            f"baseline trên {baseline['images']} ảnh; chưa so sánh được cho tới khi "
-            "đánh giá NAFNet trên toàn bộ tập test.</p>"
+            f"<p>NAFNet was evaluated on {html.escape(nafnet_row['images'])} images, "
+            f"while the baseline uses {baseline['images']} images. They cannot be "
+            "compared until NAFNet is evaluated on the full test set.</p>"
         )
     elif nafnet_row and baseline:
         delta_psnr = float(nafnet_row["psnr"]) - baseline["psnr"]
         delta_ssim = float(nafnet_row["ssim"]) - baseline["ssim"]
         if delta_psnr >= 0.5 and delta_ssim > 0:
-            verdict = "cải thiện chất lượng so với ảnh mờ đầu vào"
+            verdict = "improved image quality over the blurred input"
         elif delta_psnr > 0 and delta_ssim > 0:
             verdict = (
-                "đã cải thiện so với ảnh mờ đầu vào nhưng mức tăng còn <b>nhỏ</b>, "
-                "ảnh đầu ra vẫn còn mờ rõ"
+                "improved over the blurred input, but the gain is <b>small</b> "
+                "and the output remains visibly blurred"
             )
         elif delta_psnr <= 0 and delta_ssim <= 0:
             verdict = (
-                "<b>chưa cải thiện</b> so với ảnh mờ đầu vào: ảnh đầu ra còn kém hơn "
-                "việc giữ nguyên ảnh mờ"
+                "<b>did not improve</b> over the blurred input: the output is worse "
+                "than leaving the blurred image unchanged"
             )
         else:
-            verdict = "cho kết quả lẫn lộn: một chỉ số tăng, một chỉ số giảm so với ảnh mờ đầu vào"
+            verdict = "produced mixed results: one metric improved and the other declined compared with the blurred input"
         items.append(
             f"<p><b>NAFNet</b> {epoch_text} {verdict} "
             f"(PSNR {delta_psnr:+.2f} dB, SSIM {delta_ssim:+.4f}).</p>"
         )
         if delta_psnr <= 0.5:
             items.append(
-                '<p class="muted">Mô hình được huấn luyện từ đầu (không dùng trọng số '
-                "pretrained) và với số epoch còn ít so với cấu hình gốc của NAFNet trên GoPro "
-                "(vài trăm nghìn iteration), nên chưa học đủ ánh xạ khử mờ. Huấn luyện thêm "
-                "trên GPU sẽ cải thiện kết quả.</p>"
+                '<p class="muted">The model was trained from scratch (without pretrained '
+                "weights) and for far fewer epochs than the original NAFNet GoPro "
+                "configuration (hundreds of thousands of iterations), so it may not have "
+                "learned the deblurring mapping sufficiently. Further GPU training may improve results.</p>"
             )
     elif nafnet_row:
         items.append(
-            "<p>Chưa có baseline ảnh mờ nên chưa thể kết luận NAFNet có cải thiện hay "
-            "không; chạy <code>python scripts/evaluate_input_baseline.py</code>.</p>"
+            "<p>No blurred-input baseline is available, so it is not yet possible to "
+            "determine whether NAFNet improves the image. Run "
+            "<code>python scripts/evaluate_input_baseline.py</code>.</p>"
         )
     else:
         items.append(
-            "<p>NAFNet chưa có kết quả trên tập test; chạy "
+            "<p>NAFNet has no test-set results yet; run "
             "<code>python scripts/evaluate_deblurring.py --method nafnet</code>.</p>"
         )
 
@@ -422,19 +434,21 @@ def _evaluation_findings(
         ranked = sorted(class_report, key=lambda row: float(row["f1_score"]))
         weakest, strongest = ranked[0], ranked[-1]
         items.append(
-            f"<p><b>Random Forest</b> nhận diện tốt nhất lớp "
-            f"<b>{html.escape(strongest['level'])}</b> (F1 {float(strongest['f1_score']):.2f}) "
-            f"và kém nhất lớp <b>{html.escape(weakest['level'])}</b> "
-            f"(F1 {float(weakest['f1_score']):.2f}). Lớp ở giữa dễ bị nhầm sang hai lớp "
-            "bên cạnh vì ranh giới giữa các mức độ mờ là ngưỡng MSE liên tục, không có "
-            "khoảng cách rõ ràng.</p>"
+            f"<p><b>Random Forest</b> performs best on class "
+            f"<b>{html.escape(_display_severity(strongest['level']))}</b> "
+            f"(F1 {float(strongest['f1_score']):.2f}) and worst on class "
+            f"<b>{html.escape(_display_severity(weakest['level']))}</b> "
+            f"(F1 {float(weakest['f1_score']):.2f}). The middle class is more easily "
+            "confused with adjacent classes because blur severity is divided by "
+            "continuous MSE thresholds without a clear gap.</p>"
         )
     items.append(
-        "<p>Random Forest dự đoán mức độ mờ nhẹ/vừa/nặng dựa trên đặc trưng ảnh. "
-        "Nhãn tham chiếu được tạo từ MSE của cặp blur/sharp, với ngưỡng chỉ học từ "
-        "tập train; đây là nhãn proxy, không phải đánh giá chủ quan của con người.</p>"
-        '<p class="muted">Random Forest không khôi phục ảnh; NAFNet mới là thuật toán '
-        "tạo ảnh đầu ra đã khử mờ.</p>"
+        "<p>Random Forest predicts mild/moderate/severe blur from image features. "
+        "Reference labels are derived from paired blurred/sharp-image MSE, with "
+        "thresholds fitted on the training set only; these are proxy labels, not "
+        "subjective human assessments.</p>"
+        '<p class="muted">Random Forest does not restore images; NAFNet is the '
+        "algorithm that generates deblurred outputs.</p>"
     )
     return "\n    ".join(items)
 
@@ -443,7 +457,7 @@ def _chart(rows: list[dict[str, str]], metric: str) -> str:
     metric_key = {"PSNR": "psnr", "SSIM": "ssim"}[metric]
     rows = [row for row in rows if row[metric_key]]
     if not rows:
-        return '<p class="note">Chưa có kết quả để vẽ biểu đồ.</p>'
+        return '<p class="note">No results are available to plot.</p>'
     width = 720
     label_width = 170
     bar_width = 420
@@ -483,19 +497,19 @@ def _shell(title: str, active_page: str, body: str) -> str:
         for filename, label in PAGES
     )
     return f"""<!doctype html>
-<html lang="vi">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{html.escape(title)} | Hệ thống khử mờ ảnh</title>
+  <title>{html.escape(title)} | Image Deblurring System</title>
   <style>{STYLES}</style>
 </head>
 <body>
 <main class="layout">
   <div class="topbar"><a class="brand" href="index.html">GOPRO · DEBLUR REPORT</a>
-    <nav aria-label="Điều hướng báo cáo">{navigation}</nav></div>
+    <nav aria-label="Report navigation">{navigation}</nav></div>
 {body.strip()}
-  <footer class="footer">Báo cáo dự án xử lý ảnh · Tạo ngày {date.today().strftime("%d/%m/%Y")}</footer>
+  <footer class="footer">Image processing project report · Generated {date.today().strftime("%Y-%m-%d")}</footer>
 </main>
 </body>
 </html>
@@ -529,36 +543,36 @@ def generate_multipage_report(
     report_directory.mkdir(parents=True, exist_ok=True)
 
     overview_body = f"""
-  <header class="hero"><span class="eyebrow">MÔ HÌNH CHÍNH · DEEP LEARNING</span>
-    <h1>NAFNet — khôi phục ảnh mờ GoPro</h1>
-    <p>NAFNet khôi phục ảnh mờ; Random Forest phân loại mức độ mờ qua các đặc trưng ảnh.</p>
+  <header class="hero"><span class="eyebrow">PRIMARY MODEL · DEEP LEARNING</span>
+    <h1>NAFNet — GoPro Image Deblurring</h1>
+    <p>NAFNet restores blurred images; Random Forest classifies blur severity using image features.</p>
     <div class="pills"><span class="pill">GoPro Large</span>
-      <span class="pill">NAFNet · khử mờ</span>
-      <span class="pill">Random Forest · phân loại mức độ mờ</span>
+      <span class="pill">NAFNet · deblurring</span>
+      <span class="pill">Random Forest · blur classification</span>
       <span class="pill">PSNR · SSIM · Macro F1</span></div>
   </header>
-  <section><h2>Vai trò thuật toán</h2>
+  <section><h2>Algorithm roles</h2>
     <div class="grid">
-      <div class="stat"><strong>NAFNet</strong><span>khôi phục ảnh mờ thành ảnh nét</span></div>
-      <div class="stat"><strong>Random Forest</strong><span>phân loại mức độ mờ nhẹ, vừa hoặc nặng</span></div>
+      <div class="stat"><strong>NAFNet</strong><span>restores blurred images</span></div>
+      <div class="stat"><strong>Random Forest</strong><span>classifies blur as mild, moderate, or severe</span></div>
     </div>
     <p class="note {"ok" if nafnet_checkpoint_exists and random_forest_checkpoint_exists else ""}">
-      {"Đã tìm thấy checkpoint của cả hai thuật toán." if nafnet_checkpoint_exists and random_forest_checkpoint_exists else "Chưa tìm thấy đầy đủ checkpoint; chỉ hiển thị kết quả của thuật toán đã được đánh giá."}
+      {"Checkpoints for both algorithms were found." if nafnet_checkpoint_exists and random_forest_checkpoint_exists else "Not all checkpoints were found; results are shown only for algorithms that have been evaluated."}
     </p>
   </section>
-  <section><h2>Dữ liệu dự án</h2>
+  <section><h2>Project dataset</h2>
     <div class="grid">
-      {_stat(str(total_pairs) if total_pairs else "—", "cặp ảnh trong manifest")}
-      {_stat(str(split_counts.get("train", "—")), "cặp train")}
-      {_stat(str(split_counts.get("valid", "—")), "cặp validation")}
-      {_stat(str(split_counts.get("test", "—")), "cặp test")}
+      {_stat(str(total_pairs) if total_pairs else "—", "image pairs in manifest")}
+      {_stat(str(split_counts.get("train", "—")), "training pairs")}
+      {_stat(str(split_counts.get("valid", "—")), "validation pairs")}
+      {_stat(str(split_counts.get("test", "—")), "test pairs")}
     </div>
   </section>
-  <section><h2>Các phần trình bày</h2><div class="grid">
-    <a class="link-card" href="01_data_report.html"><b>01 · Dữ liệu</b><span>GoPro, ghép cặp ảnh và chia tập.</span></a>
-    <a class="link-card" href="02_feature_pipeline_report.html"><b>02 · Pipeline</b><span>Khôi phục ảnh và phân loại độ mờ.</span></a>
-    <a class="link-card" href="03_model_training_report.html"><b>03 · Huấn luyện</b><span>NAFNet và Random Forest.</span></a>
-    <a class="link-card" href="04_model_evaluation_report.html"><b>04 · Đánh giá</b><span>Chỉ số khôi phục và phân loại.</span></a>
+  <section><h2>Report sections</h2><div class="grid">
+    <a class="link-card" href="01_data_report.html"><b>01 · Dataset</b><span>GoPro image pairs and data splits.</span></a>
+    <a class="link-card" href="02_feature_pipeline_report.html"><b>02 · Pipeline</b><span>Image restoration and blur classification.</span></a>
+    <a class="link-card" href="03_model_training_report.html"><b>03 · Training</b><span>NAFNet and Random Forest.</span></a>
+    <a class="link-card" href="04_model_evaluation_report.html"><b>04 · Evaluation</b><span>Restoration and classification metrics.</span></a>
   </div></section>
 """
 
@@ -569,64 +583,64 @@ def generate_multipage_report(
     data_warning = (
         f'<p class="note">{html.escape(manifest_warning)}</p>'
         if manifest_warning
-        else f'<p class="note ok">Manifest có {sequence_count} sequence (tính riêng theo từng split); '
-        "các ảnh blur/sharp được ghép theo cùng tên tệp.</p>"
+        else f'<p class="note ok">The manifest contains {sequence_count} sequences (counted separately per split); '
+        "blurred/sharp images are paired by matching filenames.</p>"
     )
     data_body = f"""
-  <header class="hero"><span class="eyebrow">01 · DATA REPORT</span>
-    <h1>Dữ liệu GoPro Large</h1>
-    <p>Dữ liệu GoPro dùng để huấn luyện NAFNet và Random Forest, đồng thời đánh giá trên tập test.</p>
+  <header class="hero"><span class="eyebrow">01 · DATASET REPORT</span>
+    <h1>GoPro Large Dataset</h1>
+    <p>The GoPro dataset is used to train NAFNet and Random Forest and to evaluate them on the test set.</p>
   </header>
-  <section><h2>Phân chia dữ liệu</h2>
-    <div class="table-wrap"><table><thead><tr><th>Tập dữ liệu</th><th>Số cặp ảnh</th></tr></thead>
-      <tbody>{split_rows}<tr><th>Tổng</th><th>{total_pairs:,}</th></tr></tbody>
+  <section><h2>Data splits</h2>
+    <div class="table-wrap"><table><thead><tr><th>Split</th><th>Image pairs</th></tr></thead>
+      <tbody>{split_rows}<tr><th>Total</th><th>{total_pairs:,}</th></tr></tbody>
     </table></div>{data_warning}
-    <p class="muted">Nguồn manifest: <code>{html.escape(str(manifest_path))}</code>.</p>
+    <p class="muted">Manifest source: <code>{html.escape(str(manifest_path))}</code>.</p>
   </section>
-  <section><h2>Cấu trúc mỗi cặp</h2><div class="steps">
-    <div class="step"><b>Blur</b> — ảnh đầu vào bị nhòe chuyển động.</div>
-    <div class="step"><b>Sharp</b> — ảnh mục tiêu tương ứng, dùng làm ground truth.</div>
-    <div class="step"><b>Blur gamma</b> — biến thể ảnh mờ được lưu trong dataset; pipeline hiện tại dùng thư mục blur.</div>
+  <section><h2>Image-pair contents</h2><div class="steps">
+    <div class="step"><b>Blur</b> — motion-blurred input image.</div>
+    <div class="step"><b>Sharp</b> — corresponding target image, used as ground truth.</div>
+    <div class="step"><b>Blur gamma</b> — an alternate blurred image stored in the dataset; the current pipeline uses the blur directory.</div>
   </div></section>
-  <section><h2>Quy tắc sử dụng</h2>
-    <p>Train và validation được tách theo sequence; tập test giữ riêng để đánh giá NAFNet và độ chính xác phân loại của Random Forest.</p>
-    <p class="muted">Các số lượng trên được đọc trực tiếp từ manifest khi tạo báo cáo.</p>
+  <section><h2>Data usage</h2>
+    <p>Training and validation are split by sequence; the test set is kept separate for evaluating NAFNet and Random Forest classification accuracy.</p>
+    <p class="muted">The counts above are read directly from the manifest when the report is generated.</p>
   </section>
 """
 
     pipeline_body = """
-  <header class="hero"><span class="eyebrow">02 · NAFNET PIPELINE</span>
-    <h1>Pipeline NAFNet và Random Forest</h1>
-    <p>NAFNet trực tiếp khôi phục ảnh; Random Forest phân loại mức độ mờ và không tạo ảnh đã khử mờ.</p>
+  <header class="hero"><span class="eyebrow">02 · FEATURE PIPELINE</span>
+    <h1>NAFNet and Random Forest Pipeline</h1>
+    <p>NAFNet restores images directly; Random Forest classifies blur severity and does not generate deblurred images.</p>
   </header>
-  <section><h2>Luồng dữ liệu</h2><div class="steps">
-    <div class="step"><b>1. Đọc cặp ảnh</b> — ảnh RGB blur/sharp được chuẩn hóa về [0, 1].</div>
-    <div class="step"><b>2. Crop train</b> — crop ngẫu nhiên 256×256 đồng bộ cho ảnh blur/sharp; validation dùng toàn ảnh.</div>
-    <div class="step"><b>3. NAFNet</b> — encoder-decoder có NAFBlock, SimpleGate và simplified channel attention dự đoán ảnh khôi phục.</div>
-    <div class="step"><b>4. Random Forest</b> — trích đặc trưng độ sáng, Laplacian và gradient để phân loại mức độ mờ.</div>
-    <div class="step"><b>5. Đánh giá</b> — dùng PSNR/SSIM cho NAFNet và accuracy/macro-F1 cho Random Forest.</div>
+  <section><h2>Data flow</h2><div class="steps">
+    <div class="step"><b>1. Load image pairs</b> — blurred/sharp RGB images are normalized to [0, 1].</div>
+    <div class="step"><b>2. Training crop</b> — apply synchronized random 256×256 crops to blurred/sharp images; validation uses full images.</div>
+    <div class="step"><b>3. NAFNet</b> — an encoder-decoder with NAFBlocks, SimpleGate, and simplified channel attention predicts the restored image.</div>
+    <div class="step"><b>4. Random Forest</b> — extracts brightness, Laplacian, and gradient features to classify blur severity.</div>
+    <div class="step"><b>5. Evaluation</b> — use PSNR/SSIM for NAFNet and accuracy/Macro-F1 for Random Forest.</div>
   </div></section>
-  <section><h2>Đầu vào và đầu ra mô hình</h2>
+  <section><h2>Model inputs and outputs</h2>
     <pre>restored = clamp(NAFNet(blur), 0, 1)
 blur_level = RandomForest(features(blur))</pre>
-    <p>Phân loại của Random Forest là thông tin mức độ mờ, không phải đầu ra khử mờ và không được so sánh với NAFNet bằng PSNR/SSIM.</p>
-    <p class="muted">Huấn luyện: <code>scripts/train_nafnet.py</code> và <code>scripts/train_blur_classifier.py</code>; đánh giá: <code>scripts/evaluate_deblurring.py</code>.</p>
+    <p>Random Forest classification reports blur severity, not deblurring output, and should not be compared with NAFNet using PSNR/SSIM.</p>
+    <p class="muted">Training: <code>scripts/train_nafnet.py</code> and <code>scripts/train_blur_classifier.py</code>; evaluation: <code>scripts/evaluate_deblurring.py</code>.</p>
   </section>
 """
 
     checkpoint_text = (
-        f"Đã tìm thấy checkpoint NAFNet: {checkpoint_path} ({checkpoint_path.stat().st_size:,} bytes)."
+        f"NAFNet checkpoint found: {checkpoint_path} ({checkpoint_path.stat().st_size:,} bytes)."
         if nafnet_checkpoint_exists
-        else f"Chưa có checkpoint NAFNet tại {checkpoint_path}; mô hình chính chưa được xác nhận đã huấn luyện."
+        else f"No NAFNet checkpoint found at {checkpoint_path}; the primary model has not been confirmed as trained."
     )
     training_body = f"""
   <header class="hero"><span class="eyebrow">03 · MODEL TRAINING REPORT</span>
-    <h1>Huấn luyện mô hình chính: NAFNet</h1>
-    <p>NAFNet được huấn luyện để khử mờ; Random Forest học phân loại ba mức độ mờ từ đặc trưng ảnh.</p>
+    <h1>Training the Primary Model: NAFNet</h1>
+    <p>NAFNet is trained for deblurring; Random Forest learns to classify three blur-severity levels from image features.</p>
   </header>
-  <section><h2>Kiến trúc NAFNet</h2>
+  <section><h2>NAFNet architecture</h2>
     <div class="grid">
-      {_stat("Width 32", "số kênh nền")}
+      {_stat("Width 32", "base channels")}
       {_stat("12", "middle NAF blocks")}
       {_stat("2, 2, 4, 8", "encoder blocks")}
       {_stat("2, 2, 2, 2", "decoder blocks")}
@@ -634,37 +648,37 @@ blur_level = RandomForest(features(blur))</pre>
       {_stat("SCA", "channel attention")}
     </div>
   </section>
-  <section><h2>Cấu hình huấn luyện trong mã nguồn</h2>
+  <section><h2>Training configuration in source code</h2>
     <div class="grid">
-      {_stat("50", "epochs mặc định")}
-      {_stat("1", "batch size mặc định")}
-      {_stat("256 × 256", "crop train")}
+      {_stat("208", "default epochs")}
+      {_stat("1", "default batch size")}
+      {_stat("256 × 256", "training crop")}
       {_stat("0.001", "learning rate")}
       {_stat("AdamW", "optimizer")}
       {_stat("L1", "loss")}
     </div>
-    <p>Seed mặc định: 42. Checkpoint tốt nhất được chọn theo validation L1.</p>
+    <p>Default seed: 42. The best checkpoint is selected by validation L1.</p>
   </section>
   <section><h2>Checkpoint</h2>
     <p class="note {"ok" if nafnet_checkpoint_exists else ""}">{html.escape(checkpoint_text)}</p>
-    <p>Đường dẫn mặc định: <code>weights/NAFNet-GoPro-width32.pth</code>.</p>
+    <p>Default path: <code>weights/{NAFNET_CHECKPOINT_PATH.name}</code>.</p>
   </section>
   <section><h2>Random Forest</h2>
-    <p>300 cây quyết định, trọng số lớp cân bằng và seed 42. Nhãn mức độ mờ được tạo từ MSE giữa ảnh blur/sharp; ngưỡng phân loại lấy từ tập train.</p>
-    <p>Đường dẫn checkpoint: <code>checkpoints/random_forest_blur_classifier.joblib</code>.
-    {"Đã tìm thấy checkpoint." if random_forest_checkpoint_exists else "Chưa có checkpoint; cần huấn luyện trước khi phân loại."}</p>
+    <p>300 decision trees, balanced class weights, and seed 42. Blur-severity labels are generated from blurred/sharp-image MSE; classification thresholds are fitted on the training set.</p>
+    <p>Checkpoint path: <code>checkpoints/random_forest_blur_classifier.joblib</code>.
+    {"Checkpoint found." if random_forest_checkpoint_exists else "No checkpoint found; train the model before classification."}</p>
   </section>
-  <section><h2>Lệnh chạy</h2>
-    <pre>python scripts/train_nafnet.py --epochs 50 --device auto
+  <section><h2>Commands</h2>
+    <pre>python scripts/train_nafnet.py --device auto --num-workers 2
 python scripts/train_blur_classifier.py
 python scripts/evaluate_deblurring.py --method both</pre>
-    <p class="muted">Lệnh hướng dẫn; checkpoint và kết quả chỉ được xác nhận khi file thực tế tồn tại.</p>
+    <p class="muted">These are example commands; checkpoints and results are confirmed only when the corresponding files exist.</p>
   </section>
 """
 
     def summary_cells(row: dict[str, str] | None) -> str:
         if row is None:
-            return "<td>Chưa đánh giá</td>" * 6
+            return "<td>Not evaluated</td>" * 6
         return "".join(
             f"<td>{html.escape(row[key]) if row[key] else '—'}</td>"
             for key in (
@@ -682,18 +696,18 @@ python scripts/evaluate_deblurring.py --method both</pre>
         (row for row in rows if row["model"] == "random_forest"), None
     )
     nafnet_status = (
-        "Đã đánh giá"
+        "Evaluated"
         if nafnet_row
-        else "Có checkpoint · chưa đánh giá"
+        else "Checkpoint available · not evaluated"
         if nafnet_checkpoint_exists
-        else "Chưa có checkpoint"
+        else "No checkpoint"
     )
     random_forest_status = (
-        "Đã đánh giá"
+        "Evaluated"
         if random_forest_row
-        else "Có checkpoint · chưa đánh giá"
+        else "Checkpoint available · not evaluated"
         if random_forest_checkpoint_exists
-        else "Chưa có checkpoint"
+        else "No checkpoint"
     )
     results_directory = results_csv.parent
     baseline = _read_input_baseline(results_directory)
@@ -701,19 +715,19 @@ python scripts/evaluate_deblurring.py --method both</pre>
     class_report, confusion = _read_random_forest_details(results_directory)
     epoch = checkpoint_info.get("epoch") if checkpoint_info else None
     if nafnet_row and epoch is not None:
-        nafnet_status = f"Đã đánh giá · checkpoint epoch {int(epoch)}"
+        nafnet_status = f"Evaluated · checkpoint epoch {int(epoch)}"
 
     table_rows = []
     if baseline:
         table_rows.append(
-            "<tr><th>Ảnh mờ đầu vào · baseline (không xử lý)</th><td>Mốc so sánh</td>"
+            "<tr><th>Blurred input · baseline (unprocessed)</th><td>Reference</td>"
             f"<td>{baseline['images']}</td><td>{baseline['psnr']:.4f}</td>"
             f"<td>{baseline['ssim']:.4f}</td><td>—</td><td>—</td><td>—</td></tr>"
         )
     table_rows += [
-        "<tr><th>NAFNet · khử mờ</th>"
+        "<tr><th>NAFNet · deblurring</th>"
         f"<td>{nafnet_status}</td>{summary_cells(nafnet_row)}</tr>",
-        "<tr><th>Random Forest · phân loại mức độ mờ</th>"
+        "<tr><th>Random Forest · blur-severity classification</th>"
         f"<td>{random_forest_status}</td>{summary_cells(random_forest_row)}</tr>",
     ]
     model_rows = "\n".join(table_rows)
@@ -724,10 +738,10 @@ python scripts/evaluate_deblurring.py --method both</pre>
 
     if nafnet_row and baseline and int(nafnet_row["images"]) == baseline["images"]:
         delta_note = (
-            '<p class="note">So với ảnh mờ đầu vào, NAFNet thay đổi PSNR '
-            f"{delta_span(float(nafnet_row['psnr']) - baseline['psnr'], 2, ' dB')} và SSIM "
+            '<p class="note">Compared with the blurred input, NAFNet changed PSNR by '
+            f"{delta_span(float(nafnet_row['psnr']) - baseline['psnr'], 2, ' dB')} and SSIM changed by "
             f"{delta_span(float(nafnet_row['ssim']) - baseline['ssim'], 4)}. "
-            "Mô hình chỉ có ích khi cả hai giá trị dương.</p>"
+            "The model is beneficial only when both values are positive.</p>"
         )
     else:
         delta_note = ""
@@ -736,14 +750,14 @@ python scripts/evaluate_deblurring.py --method both</pre>
         details = []
         if "epoch" in checkpoint_info:
             details.append(
-                f"checkpoint tốt nhất (valid L1 thấp nhất) lưu tại <b>epoch {int(checkpoint_info['epoch'])}</b>"
+                f"best checkpoint (lowest validation L1) saved at <b>epoch {int(checkpoint_info['epoch'])}</b>"
             )
         if "valid_psnr" in checkpoint_info:
-            details.append(f"valid PSNR {checkpoint_info['valid_psnr']:.2f} dB")
+            details.append(f"validation PSNR {checkpoint_info['valid_psnr']:.2f} dB")
         if "valid_l1" in checkpoint_info:
-            details.append(f"valid L1 {checkpoint_info['valid_l1']:.4f}")
+            details.append(f"validation L1 {checkpoint_info['valid_l1']:.4f}")
         checkpoint_note = (
-            '<p class="muted">Checkpoint NAFNet: ' + ", ".join(details) + ".</p>"
+            '<p class="muted">NAFNet checkpoint: ' + ", ".join(details) + ".</p>"
         )
     else:
         checkpoint_note = ""
@@ -753,7 +767,7 @@ python scripts/evaluate_deblurring.py --method both</pre>
         chart_rows.append(
             {
                 "model": "blur_input",
-                "label": "Ảnh mờ (baseline)",
+                "label": "Blurred input (baseline)",
                 "psnr": f"{baseline['psnr']:.4f}",
                 "ssim": f"{baseline['ssim']:.4f}",
             }
@@ -763,45 +777,45 @@ python scripts/evaluate_deblurring.py --method both</pre>
     findings = _evaluation_findings(nafnet_row, baseline, checkpoint_info, class_report)
     random_forest_details = _random_forest_details_html(class_report, confusion)
     summary_note = (
-        "Chưa có kết quả NAFNet hoặc Random Forest trên tập test."
+        "No NAFNet or Random Forest results are available for the test set."
         if not rows
-        else f"Kết quả được đọc từ <code>{html.escape(results_csv.name)}</code>."
+        else f"Results were read from <code>{html.escape(results_csv.name)}</code>."
     )
     dataset_gallery = _dataset_gallery(manifest_path)
     evaluation_body = f"""
   <header class="hero"><span class="eyebrow">04 · MODEL EVALUATION REPORT</span>
-    <h1>Đánh giá NAFNet và Random Forest</h1>
-    <p>NAFNet được đánh giá chất lượng ảnh khôi phục; Random Forest được đánh giá khả năng phân loại mức độ mờ.</p>
+    <h1>Evaluating NAFNet and Random Forest</h1>
+    <p>NAFNet is evaluated on restored-image quality; Random Forest is evaluated on blur-severity classification.</p>
   </header>
-  <section><h2>Kết quả trên tập test</h2>
-    <div class="table-wrap"><table><thead><tr><th>Thuật toán / nhiệm vụ</th><th>Trạng thái</th><th>Số ảnh</th><th>PSNR (dB) ↑</th><th>SSIM ↑</th><th>Accuracy ↑</th><th>Macro F1 ↑</th><th>Latency (ms/ảnh) ↓</th></tr></thead>
+  <section><h2>Test-set results</h2>
+    <div class="table-wrap"><table><thead><tr><th>Algorithm / task</th><th>Status</th><th>Images</th><th>PSNR (dB) ↑</th><th>SSIM ↑</th><th>Accuracy ↑</th><th>Macro F1 ↑</th><th>Latency (ms/image) ↓</th></tr></thead>
       <tbody>{model_rows}</tbody>
     </table></div>
     <p class="note">{summary_note}</p>
     {delta_note}
     {checkpoint_note}
-    <p class="muted">PSNR/SSIM chỉ áp dụng cho ảnh NAFNet; accuracy/macro-F1 chỉ áp dụng cho Random Forest. Hai thuật toán giải quyết đầu ra khác nhau nên không xếp hạng bằng một chỉ số chung. Baseline là PSNR/SSIM của chính ảnh mờ so với ảnh sharp: NAFNet phải vượt mốc này mới được coi là khử mờ.</p>
+    <p class="muted">PSNR/SSIM apply only to NAFNet images; accuracy/Macro-F1 apply only to Random Forest. The algorithms produce different outputs and should not be ranked using a shared metric. The baseline is the PSNR/SSIM of the blurred image against its sharp reference; NAFNet must exceed this baseline to demonstrate deblurring.</p>
   </section>
-  <section><h2>PSNR: NAFNet so với ảnh mờ đầu vào</h2>{_chart(chart_rows, "PSNR")}</section>
-  <section><h2>SSIM: NAFNet so với ảnh mờ đầu vào</h2>{_chart(chart_rows, "SSIM")}</section>
-  <section><h2>Random Forest: phân loại mức độ mờ</h2>
+  <section><h2>PSNR: NAFNet vs. blurred input</h2>{_chart(chart_rows, "PSNR")}</section>
+  <section><h2>SSIM: NAFNet vs. blurred input</h2>{_chart(chart_rows, "SSIM")}</section>
+  <section><h2>Random Forest: blur-severity classification</h2>
     {random_forest_details}
   </section>
-  <section><h2>Ảnh đối chiếu từ dataset GoPro</h2>
-    <p>Ảnh mờ và ảnh sharp được ghép theo cùng sequence, filename từ tập test.</p>
+  <section><h2>Reference images from the GoPro dataset</h2>
+    <p>Blurred and sharp images are paired by sequence and filename from the test split.</p>
     {dataset_gallery}
   </section>
-  <section><h2>Diễn giải</h2>
+  <section><h2>Interpretation</h2>
     {findings}
   </section>
 """
 
     contents = {
-        "index.html": ("Tổng quan", overview_body),
-        "01_data_report.html": ("Báo cáo dữ liệu", data_body),
-        "02_feature_pipeline_report.html": ("Báo cáo feature pipeline", pipeline_body),
-        "03_model_training_report.html": ("Báo cáo huấn luyện mô hình", training_body),
-        "04_model_evaluation_report.html": ("Báo cáo đánh giá mô hình", evaluation_body),
+        "index.html": ("Overview", overview_body),
+        "01_data_report.html": ("Dataset Report", data_body),
+        "02_feature_pipeline_report.html": ("Feature Pipeline Report", pipeline_body),
+        "03_model_training_report.html": ("Model Training Report", training_body),
+        "04_model_evaluation_report.html": ("Model Evaluation Report", evaluation_body),
     }
     for filename, (title, body) in contents.items():
         (report_directory / filename).write_text(

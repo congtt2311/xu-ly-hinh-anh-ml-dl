@@ -15,40 +15,16 @@ import numpy as np
 import torch
 from PIL import Image
 
-
-def _fallback_structural_similarity(
-    image_true: np.ndarray,
-    image_pred: np.ndarray,
-    *,
-    channel_axis: int | None = None,
-    data_range: float = 1.0,
-) -> float:
-    true = np.asarray(image_true, dtype=np.float32)
-    pred = np.asarray(image_pred, dtype=np.float32)
-    if true.shape != pred.shape:
-        raise ValueError("image_true and image_pred must have the same shape")
-    if channel_axis is not None:
-        true = np.moveaxis(true, channel_axis, -1)
-        pred = np.moveaxis(pred, channel_axis, -1)
-    if true.ndim == 3 and true.shape[-1] in {1, 3, 4}:
-        true = true.reshape(-1, true.shape[-1])
-        pred = pred.reshape(-1, pred.shape[-1])
-        return float(
-            np.mean(
-                [
-                    1.0 / (1.0 + np.mean((c_true - c_pred) ** 2))
-                    for c_true, c_pred in zip(true, pred)
-                ]
-            )
-        )
-    mse = float(np.mean((true - pred) ** 2))
-    return 1.0 if mse == 0 else float(1.0 / (1.0 + mse / max(data_range, 1.0)))
-
 ROOT = Path(__file__).resolve().parents[1]
 if __package__ in (None, ""):
     sys.path.insert(0, str(ROOT))
 
-from config import RESULTS_PATH
+from config import (
+    NAFNET_ARCHS,
+    NAFNET_CHECKPOINT_ARCH,
+    NAFNET_CHECKPOINT_PATH,
+    RESULTS_PATH,
+)
 from scripts.gopro_dataset import GoProDeblurDataset
 from src.blur_classifier import (
     BLUR_LEVELS,
@@ -59,7 +35,7 @@ from src.blur_classifier import (
 )
 
 
-DEFAULT_NAFNET_CHECKPOINT = ROOT / "weights" / "NAFNet-GoPro-width32.pth"
+DEFAULT_NAFNET_CHECKPOINT = NAFNET_CHECKPOINT_PATH
 DEFAULT_RF_CHECKPOINT = (
     ROOT / "checkpoints" / "random_forest_blur_classifier.joblib"
 )
@@ -71,6 +47,8 @@ RESULT_FIELDS = (
     "filename",
     "psnr_db",
     "ssim",
+    "ssim_nafnet3d",
+    "ssim_wang",
     "inference_ms",
     "true_blur_level",
     "predicted_blur_level",
@@ -81,6 +59,8 @@ SUMMARY_FIELDS = (
     "images",
     "mean_psnr_db",
     "mean_ssim",
+    "mean_ssim_nafnet3d",
+    "mean_ssim_wang",
     "mean_inference_ms",
     "accuracy",
     "macro_f1",
@@ -88,23 +68,68 @@ SUMMARY_FIELDS = (
 
 
 def image_metrics(prediction: np.ndarray, target: np.ndarray) -> tuple[float, float]:
+    """Return PSNR and scikit-image's default SSIM (7x7 uniform window).
+
+    This SSIM is kept so new results stay comparable with the older CSV files.
+    Use ssim_nafnet3d when comparing with the numbers published for NAFNet.
+    """
+    from skimage.metrics import structural_similarity
+
     prediction = np.clip(prediction, 0, 1).astype(np.float32)
     target = np.clip(target, 0, 1).astype(np.float32)
     mse = float(np.mean((prediction - target) ** 2))
     psnr = math.inf if mse == 0 else 10 * math.log10(1 / mse)
-    try:
-        from skimage.metrics import structural_similarity
-    except ImportError:  # pragma: no cover - optional dependency for SSIM fallback
-        ssim = _fallback_structural_similarity(
-            target, prediction, channel_axis=-1, data_range=1.0
-        )
-    else:
-        ssim = float(
-            structural_similarity(
-                target, prediction, channel_axis=-1, data_range=1.0
-            )
-        )
+    ssim = float(
+        structural_similarity(target, prediction, channel_axis=-1, data_range=1.0)
+    )
     return psnr, ssim
+
+
+def ssim_wang(prediction: np.ndarray, target: np.ndarray) -> float:
+    """SSIM of Wang et al. (2004): 11x11 Gaussian window, averaged over channels."""
+    from skimage.metrics import structural_similarity
+
+    return float(
+        structural_similarity(
+            np.clip(target, 0, 1).astype(np.float64),
+            np.clip(prediction, 0, 1).astype(np.float64),
+            channel_axis=-1,
+            data_range=1.0,
+            gaussian_weights=True,
+            sigma=1.5,
+            use_sample_covariance=False,
+        )
+    )
+
+
+def ssim_nafnet3d(prediction: np.ndarray, target: np.ndarray) -> float:
+    """SSIM as computed by the official NAFNet code (basicsr calculate_ssim).
+
+    The 11x11x11 Gaussian window also slides across the colour channels, with
+    replicated borders, so the score is higher than the per-channel SSIM.
+    """
+    from scipy.ndimage import correlate1d
+
+    offsets = np.arange(11) - 5
+    kernel = np.exp(-(offsets**2) / (2 * 1.5**2))
+    kernel /= kernel.sum()
+
+    def smooth(values: np.ndarray) -> np.ndarray:
+        for axis in range(3):
+            values = correlate1d(values, kernel, axis=axis, mode="nearest")
+        return values
+
+    first = np.clip(prediction, 0, 1).astype(np.float64)
+    second = np.clip(target, 0, 1).astype(np.float64)
+    mean_1, mean_2 = smooth(first), smooth(second)
+    variance_1 = smooth(first**2) - mean_1**2
+    variance_2 = smooth(second**2) - mean_2**2
+    covariance = smooth(first * second) - mean_1 * mean_2
+    c1, c2 = 0.01**2, 0.03**2
+    ssim_map = ((2 * mean_1 * mean_2 + c1) * (2 * covariance + c2)) / (
+        (mean_1**2 + mean_2**2 + c1) * (variance_1 + variance_2 + c2)
+    )
+    return float(ssim_map.mean())
 
 
 def display_path(path: Path) -> str:
@@ -184,7 +209,11 @@ Chỉ số PSNR/SSIM được tính cho ảnh khôi phục so với ảnh rõ th
     return page_path
 
 
-def load_nafnet(checkpoint_path: Path, device: torch.device) -> torch.nn.Module:
+def load_nafnet(
+    checkpoint_path: Path,
+    device: torch.device,
+    arch: str = NAFNET_CHECKPOINT_ARCH,
+) -> torch.nn.Module:
     if not checkpoint_path.is_file():
         raise FileNotFoundError(
             f"NAFNet checkpoint not found: {checkpoint_path}. "
@@ -202,8 +231,14 @@ def load_nafnet(checkpoint_path: Path, device: torch.device) -> torch.nn.Module:
         state = checkpoint.get("params", checkpoint.get("state_dict", checkpoint))
     else:
         raise ValueError(f"Unsupported checkpoint format: {checkpoint_path}")
-    model = make_model(device)
-    model.load_state_dict(state, strict=True)
+    model = make_model(device, arch)
+    try:
+        model.load_state_dict(state, strict=True)
+    except RuntimeError as error:
+        raise ValueError(
+            f"{checkpoint_path} does not match the {arch!r} layout; "
+            f"choose another --arch from {sorted(NAFNET_ARCHS)}"
+        ) from error
     model.eval()
     return model
 
@@ -235,16 +270,11 @@ def resolve_device(requested: str, need_accelerator: bool = True) -> torch.devic
 def predict_nafnet(
     model: torch.nn.Module, image: np.ndarray, device: torch.device
 ) -> np.ndarray:
+    from scripts.train_nafnet import predict
+
     tensor = torch.from_numpy(image.transpose(2, 0, 1).copy()).unsqueeze(0).to(device)
-    height, width = tensor.shape[-2:]
-    pad_height = (-height) % 8
-    pad_width = (-width) % 8
-    if pad_height or pad_width:
-        tensor = torch.nn.functional.pad(
-            tensor, (0, pad_width, 0, pad_height), mode="reflect"
-        )
     with torch.inference_mode():
-        output = model(tensor)[..., :height, :width].clamp(0, 1)
+        output = predict(model, tensor).clamp(0, 1)
     synchronize(device)
     return output[0].permute(1, 2, 0).cpu().numpy()
 
@@ -260,7 +290,9 @@ def evaluate(
     if args.limit is not None:
         dataset.rows = dataset.rows[: args.limit]
 
-    nafnet = load_nafnet(args.nafnet_checkpoint, device) if run_nafnet else None
+    nafnet = (
+        load_nafnet(args.nafnet_checkpoint, device, args.arch) if run_nafnet else None
+    )
     classifier = (
         load_blur_classifier(args.random_forest_checkpoint)
         if run_random_forest
@@ -308,6 +340,8 @@ def evaluate(
                     "filename": sample["filename"],
                     "psnr_db": psnr,
                     "ssim": ssim,
+                    "ssim_nafnet3d": ssim_nafnet3d(restored, sharp),
+                    "ssim_wang": ssim_wang(restored, sharp),
                     "inference_ms": elapsed * 1000,
                     "true_blur_level": "",
                     "predicted_blur_level": "",
@@ -377,6 +411,12 @@ def evaluate(
                 "images": len(nafnet_rows),
                 "mean_psnr_db": float(np.mean([row["psnr_db"] for row in nafnet_rows])),
                 "mean_ssim": float(np.mean([row["ssim"] for row in nafnet_rows])),
+                "mean_ssim_nafnet3d": float(
+                    np.mean([row["ssim_nafnet3d"] for row in nafnet_rows])
+                ),
+                "mean_ssim_wang": float(
+                    np.mean([row["ssim_wang"] for row in nafnet_rows])
+                ),
                 "mean_inference_ms": float(np.mean(inference_times["nafnet"])),
                 "accuracy": "",
                 "macro_f1": "",
@@ -429,7 +469,9 @@ def write_results(
         if row["model"] == "nafnet":
             print(
                 f"NAFNet: PSNR={row['mean_psnr_db']:.3f} dB, "
-                f"SSIM={row['mean_ssim']:.4f}, "
+                f"SSIM={row['mean_ssim']:.4f} (scikit-image default), "
+                f"{row['mean_ssim_nafnet3d']:.4f} (NAFNet 3D), "
+                f"{row['mean_ssim_wang']:.4f} (Wang), "
                 f"time={row['mean_inference_ms']:.2f} ms/image"
             )
         else:
@@ -470,6 +512,12 @@ def main() -> None:
         dest="nafnet_checkpoint",
         type=Path,
         default=DEFAULT_NAFNET_CHECKPOINT,
+    )
+    parser.add_argument(
+        "--arch",
+        choices=sorted(NAFNET_ARCHS),
+        default=NAFNET_CHECKPOINT_ARCH,
+        help="Block layout of the NAFNet checkpoint (see NAFNET_ARCHS in config.py).",
     )
     parser.add_argument(
         "--random-forest-checkpoint",

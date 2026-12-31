@@ -74,15 +74,24 @@ NAFNet is bundled with the project source code and does not require BasicSR. Ins
 ## 5. Training
 
 ```powershell
-python scripts\train_nafnet.py --epochs 50 --device auto
+python scripts\train_nafnet.py --device auto --num-workers 2
 python scripts\train_blur_classifier.py
 ```
 
-NAFNet training uses up to 4 CPU threads by default; adjust this with `--num-threads`. Images are cropped before conversion to float tensors to reduce preprocessing memory use. The default is 50 epochs with the model size unchanged. CPU training may still take several days.
+NAFNet training uses up to 4 CPU threads by default; adjust this with `--num-threads`. Images are cropped before conversion to float tensors to reduce preprocessing memory use. The default is one run of 208 epochs (100,048 steps, batch 4, 256-pixel crops) from random initialization with a single cosine learning-rate schedule.
+
+The run writes `<name>-latest.pth` after every epoch. Continue an interrupted run, or one paused with `--stop-after-epochs N`, without restarting the schedule:
+
+```powershell
+python scripts\train_nafnet.py --resume weights\nafnet-gopro-w32-scratch-latest.pth --device auto --num-workers 2
+```
+
+The curve and one row per epoch are saved as `results/<name>_history.png` and `.csv`.
 
 Default checkpoints:
 
-- NAFNet: `weights/NAFNet-GoPro-width32.pth`
+- NAFNet used by the app and evaluation: `weights/NAFNet-run7-ep23.pth`. We trained it from scratch on GoPro, but with the block layout of the SIDD config (`--arch sidd-w32`), so it is not the official NAFNet-GoPro-width32 model.
+- New NAFNet training runs: `weights/nafnet-gopro-w32-scratch.pth`, with the GoPro layout (`--arch gopro-w32`, the default). Training stops with an error instead of overwriting an existing file.
 - Random Forest: `checkpoints/random_forest_blur_classifier.joblib`
 
 ## 6. Evaluation and demo

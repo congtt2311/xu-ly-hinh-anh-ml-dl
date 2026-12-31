@@ -18,6 +18,27 @@ REQUIRED_FIELDS = {"split", "sequence", "blur", "sharp", "blur_gamma"}
 VALID_SPLITS = {"train", "valid", "test"}
 
 
+def augment_pair(
+    blur: torch.Tensor, sharp: torch.Tensor
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Apply one random flip/90-degree rotation to both images of a pair.
+
+    Same three coin tosses as the official NAFNet config (use_flip, use_rot):
+    horizontal flip, vertical flip and transpose, eight orientations in total.
+    """
+    horizontal, vertical, transpose = (torch.rand(3) < 0.5).tolist()
+    pair = []
+    for image in (blur, sharp):
+        if horizontal:
+            image = image.flip(-1)
+        if vertical:
+            image = image.flip(-2)
+        if transpose:
+            image = image.transpose(-1, -2)
+        pair.append(image.contiguous())
+    return pair[0], pair[1]
+
+
 class GoProDeblurDataset(Dataset[dict[str, Any]]):
     """Load paired GoPro blur/sharp images, optionally taking aligned crops."""
 
@@ -26,6 +47,7 @@ class GoProDeblurDataset(Dataset[dict[str, Any]]):
         split: str,
         manifest_path: str | Path = DEFAULT_MANIFEST,
         crop_size: int | tuple[int, int] | None = None,
+        augment: bool = False,
     ) -> None:
         if split not in VALID_SPLITS:
             raise ValueError(f"split must be one of {sorted(VALID_SPLITS)}")
@@ -39,6 +61,7 @@ class GoProDeblurDataset(Dataset[dict[str, Any]]):
             self.crop_size = None
 
         self.split = split
+        self.augment = augment
         self.manifest_path = Path(manifest_path).resolve()
         self.rows: list[dict[str, str]] = []
         with self.manifest_path.open(newline="", encoding="utf-8") as csv_file:
@@ -115,6 +138,8 @@ class GoProDeblurDataset(Dataset[dict[str, Any]]):
         sharp_tensor = torch.from_numpy(sharp.transpose(2, 0, 1).copy())
         blur_tensor = blur_tensor.to(torch.float32).div_(255.0)
         sharp_tensor = sharp_tensor.to(torch.float32).div_(255.0)
+        if self.augment:
+            blur_tensor, sharp_tensor = augment_pair(blur_tensor, sharp_tensor)
         return {
             "input": blur_tensor,
             "target": sharp_tensor,
@@ -129,6 +154,7 @@ def build_gopro_dataloader(
     crop_size: int | tuple[int, int] | None = 256,
     num_workers: int = 0,
     manifest_path: str | Path = DEFAULT_MANIFEST,
+    augment: bool = False,
 ) -> DataLoader[dict[str, Any]]:
     if batch_size < 1:
         raise ValueError("batch_size must be at least 1")
@@ -138,6 +164,7 @@ def build_gopro_dataloader(
         split=split,
         manifest_path=manifest_path,
         crop_size=crop_size if split == "train" else None,
+        augment=augment and split == "train",
     )
     return DataLoader(
         dataset,

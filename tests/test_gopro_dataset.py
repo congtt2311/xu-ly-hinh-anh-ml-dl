@@ -11,7 +11,7 @@ import numpy as np
 import torch
 from PIL import Image
 
-from scripts.gopro_dataset import GoProDeblurDataset
+from scripts.gopro_dataset import GoProDeblurDataset, augment_pair
 
 
 class GoProDatasetTests(unittest.TestCase):
@@ -78,6 +78,20 @@ class GoProDatasetTests(unittest.TestCase):
             rtol=0,
             atol=0,
         )
+
+    def test_augmentation_moves_both_images_together(self) -> None:
+        blur = torch.rand(3, 6, 6)
+        seen = set()
+        for seed in range(100):
+            torch.manual_seed(seed)
+            new_blur, new_sharp = augment_pair(blur, blur * 2)
+            torch.testing.assert_close(new_sharp, new_blur * 2, rtol=0, atol=0)
+            seen.add(tuple(new_blur.flatten().tolist()))
+        self.assertEqual(len(seen), 8)
+
+    def test_images_are_not_augmented_by_default(self) -> None:
+        with patch("scripts.gopro_dataset.ROOT", self.root):
+            self.assertFalse(GoProDeblurDataset("train", self.manifest).augment)
 
 
 if __name__ == "__main__":

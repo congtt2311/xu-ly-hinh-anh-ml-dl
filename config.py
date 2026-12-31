@@ -13,7 +13,32 @@ CHECKPOINT_PATH = ROOT / "checkpoints"
 RESULTS_PATH = ROOT / "results"
 IMAGE_OUTPUT_PATH = ROOT / "docs" / "images"
 REPORT_PATH = ROOT / "docs" / "report"
-NAFNET_CHECKPOINT_PATH = ROOT / "weights" / "NAFNet-GoPro-width32.pth"
+
+# Block layouts copied from the official NAFNet configs
+# (options/test/GoPro/NAFNet-width32.yml and options/test/SIDD/NAFNet-width32.yml).
+NAFNET_ARCHS = {
+    "gopro-w32": {
+        "width": 32,
+        "enc_blk_nums": [1, 1, 1, 28],
+        "middle_blk_num": 1,
+        "dec_blk_nums": [1, 1, 1, 1],
+    },
+    "sidd-w32": {
+        "width": 32,
+        "enc_blk_nums": [2, 2, 4, 8],
+        "middle_blk_num": 12,
+        "dec_blk_nums": [2, 2, 2, 2],
+    },
+}
+
+# Checkpoint used by the app and the evaluation script, with the layout it was
+# trained with: our run 7, epoch 23, trained from scratch on GoPro.
+NAFNET_CHECKPOINT_PATH = ROOT / "weights" / "NAFNet-run7-ep23.pth"
+NAFNET_CHECKPOINT_ARCH = "sidd-w32"
+
+# Defaults for new training runs.
+NAFNET_TRAIN_ARCH = "gopro-w32"
+NAFNET_TRAIN_OUTPUT = ROOT / "weights" / "nafnet-gopro-w32-scratch.pth"
 RANDOM_FOREST_CHECKPOINT_PATH = (
     ROOT / "checkpoints" / "random_forest_blur_classifier.joblib"
 )

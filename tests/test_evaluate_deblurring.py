@@ -13,7 +13,12 @@ from sklearn.ensemble import RandomForestClassifier
 from PIL import Image
 
 from models.algorithms.Random_Forest import RandomForestBlurClassifier
-from scripts.evaluate_deblurring import predict_nafnet
+from scripts.evaluate_deblurring import (
+    image_metrics,
+    predict_nafnet,
+    ssim_nafnet3d,
+    ssim_wang,
+)
 from src.blur_classifier import (
     BLUR_LEVELS,
     FEATURE_NAMES,
@@ -31,6 +36,46 @@ class CaptureModel(torch.nn.Module):
     def forward(self, inputs: torch.Tensor) -> torch.Tensor:
         self.inputs = inputs.detach().clone()
         return inputs
+
+
+class SimilarityMetricTests(unittest.TestCase):
+    def setUp(self) -> None:
+        generator = np.random.default_rng(0)
+        self.sharp = generator.random((24, 20, 3), dtype=np.float32)
+        self.blurred = cv2.GaussianBlur(self.sharp, (5, 5), sigmaX=1)
+
+    def test_identical_images_score_one(self) -> None:
+        self.assertAlmostEqual(image_metrics(self.sharp, self.sharp)[1], 1.0, places=6)
+        self.assertAlmostEqual(ssim_wang(self.sharp, self.sharp), 1.0, places=9)
+        self.assertAlmostEqual(ssim_nafnet3d(self.sharp, self.sharp), 1.0, places=9)
+
+    def test_nafnet3d_matches_the_official_3d_convolution(self) -> None:
+        window = cv2.getGaussianKernel(11, 1.5)[:, 0]
+        kernel = torch.tensor(np.einsum("i,j,k->ijk", window, window, window))[None, None]
+
+        def smooth(values: torch.Tensor) -> torch.Tensor:
+            padded = torch.nn.functional.pad(
+                values[None, None], (5,) * 6, mode="replicate"
+            )
+            return torch.nn.functional.conv3d(padded, kernel)[0, 0]
+
+        first = torch.tensor(self.blurred, dtype=torch.float64)
+        second = torch.tensor(self.sharp, dtype=torch.float64)
+        mean_1, mean_2 = smooth(first), smooth(second)
+        variance_1 = smooth(first**2) - mean_1**2
+        variance_2 = smooth(second**2) - mean_2**2
+        covariance = smooth(first * second) - mean_1 * mean_2
+        expected = (
+            (2 * mean_1 * mean_2 + 0.01**2)
+            * (2 * covariance + 0.03**2)
+            / (
+                (mean_1**2 + mean_2**2 + 0.01**2)
+                * (variance_1 + variance_2 + 0.03**2)
+            )
+        ).mean()
+        self.assertAlmostEqual(
+            ssim_nafnet3d(self.blurred, self.sharp), float(expected), places=9
+        )
 
 
 class PredictionNormalizationTests(unittest.TestCase):
