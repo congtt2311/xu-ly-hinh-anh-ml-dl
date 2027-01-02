@@ -39,7 +39,7 @@
 #### WHEN — Project stages
 
 1. Create the GoPro manifest and verify that splits are separated by sequence.
-2. Train NAFNet on blurred/sharp pairs; select a checkpoint based on validation loss.
+2. Train NAFNet on blurred/sharp pairs; select a checkpoint based on validation PSNR.
 3. Calculate paired-image MSE on the training set, derive two quantile thresholds, extract image features, and train Random Forest.
 4. Evaluate NAFNet and Random Forest separately using their respective metric groups on the test split.
 5. Generate a demo gallery and HTML reports.
@@ -87,8 +87,9 @@
 
 #### Step 2: Train NAFNet
 
-- Read RGB images, normalize to `[0, 1]`, and apply synchronized training crops.
-- Optimize L1 loss with AdamW; save the checkpoint with the best validation loss to `weights/NAFNet-GoPro-width32.pth`.
+- Read RGB images, normalize to `[0, 1]`, and apply the same random crop, flips, and 90° rotation to both images of a pair.
+- Train from random initialization for 208 epochs (100,048 steps, batch size 4) with PSNRLoss, AdamW, and one cosine learning-rate schedule from 3e-4 to 1e-7.
+- Save the checkpoint with the best validation PSNR to `weights/nafnet-gopro-w32-scratch.pth`.
 
 #### Step 3: Train Random Forest
 
@@ -117,7 +118,7 @@ Run these commands from the repository root:
 python data\scripts\prepare_gopro.py
 
 # Train NAFNet
-python scripts\train_nafnet.py --epochs 100 --device auto
+python scripts\train_nafnet.py --device auto --num-workers 2
 
 # Train Random Forest
 python scripts\train_blur_classifier.py

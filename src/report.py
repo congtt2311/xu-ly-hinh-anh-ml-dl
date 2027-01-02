@@ -19,6 +19,8 @@ if __package__ in (None, ""):
 
 from config import (
     MANIFEST_PATH,
+    NAFNET_ARCHS,
+    NAFNET_CHECKPOINT_ARCH,
     NAFNET_CHECKPOINT_PATH,
     REPORT_PATH,
     RANDOM_FOREST_CHECKPOINT_PATH,
@@ -32,6 +34,9 @@ PAGES = (
     ("03_model_training_report.html", "Training"),
     ("04_model_evaluation_report.html", "Evaluation"),
 )
+
+# Test results of the earlier NAFNet run, kept beside the current ones.
+PREVIOUS_SUMMARY_NAME = "gopro_test_metrics_run7_summary.csv"
 
 SEVERITY_LABELS = {"Nhẹ": "Mild", "Trung bình": "Moderate", "Nặng": "Severe"}
 
@@ -260,6 +265,20 @@ def _dataset_gallery(manifest_path: Path) -> str:
         "They are reference dataset images, not NAFNet predictions.</p>"
         f'<div class="sample-grid">{"".join(cards)}</div>'
     )
+
+
+def _display_path(path: Path) -> str:
+    """Show project files relative to the repository, not to one computer."""
+    try:
+        return path.resolve().relative_to(ROOT.resolve()).as_posix()
+    except ValueError:
+        return path.name
+
+
+def read_previous_nafnet(results_directory: Path) -> dict[str, str] | None:
+    """Read the test results of the earlier NAFNet run, if they are present."""
+    rows = _read_results(results_directory / PREVIOUS_SUMMARY_NAME)
+    return next((row for row in rows if row["model"] == "nafnet"), None)
 
 
 def _read_input_baseline(results_directory: Path) -> dict[str, float] | None:
@@ -595,7 +614,7 @@ def generate_multipage_report(
     <div class="table-wrap"><table><thead><tr><th>Split</th><th>Image pairs</th></tr></thead>
       <tbody>{split_rows}<tr><th>Total</th><th>{total_pairs:,}</th></tr></tbody>
     </table></div>{data_warning}
-    <p class="muted">Manifest source: <code>{html.escape(str(manifest_path))}</code>.</p>
+    <p class="muted">Manifest source: <code>{html.escape(_display_path(manifest_path))}</code>.</p>
   </section>
   <section><h2>Image-pair contents</h2><div class="steps">
     <div class="step"><b>Blur</b> — motion-blurred input image.</div>
@@ -615,7 +634,7 @@ def generate_multipage_report(
   </header>
   <section><h2>Data flow</h2><div class="steps">
     <div class="step"><b>1. Load image pairs</b> — blurred/sharp RGB images are normalized to [0, 1].</div>
-    <div class="step"><b>2. Training crop</b> — apply synchronized random 256×256 crops to blurred/sharp images; validation uses full images.</div>
+    <div class="step"><b>2. Training crop</b> — apply the same random 256×256 crop, flips, and 90° rotation to both images of a pair; validation uses full images.</div>
     <div class="step"><b>3. NAFNet</b> — an encoder-decoder with NAFBlocks, SimpleGate, and simplified channel attention predicts the restored image.</div>
     <div class="step"><b>4. Random Forest</b> — extracts brightness, Laplacian, and gradient features to classify blur severity.</div>
     <div class="step"><b>5. Evaluation</b> — use PSNR/SSIM for NAFNet and accuracy/Macro-F1 for Random Forest.</div>
@@ -629,10 +648,13 @@ blur_level = RandomForest(features(blur))</pre>
 """
 
     checkpoint_text = (
-        f"NAFNet checkpoint found: {checkpoint_path} ({checkpoint_path.stat().st_size:,} bytes)."
+        f"NAFNet checkpoint found: {_display_path(checkpoint_path)} ({checkpoint_path.stat().st_size:,} bytes)."
         if nafnet_checkpoint_exists
-        else f"No NAFNet checkpoint found at {checkpoint_path}; the primary model has not been confirmed as trained."
+        else f"No NAFNet checkpoint found at {_display_path(checkpoint_path)}; the primary model has not been confirmed as trained."
     )
+    layout = NAFNET_ARCHS[NAFNET_CHECKPOINT_ARCH]
+    encoder_blocks = ", ".join(map(str, layout["enc_blk_nums"]))
+    decoder_blocks = ", ".join(map(str, layout["dec_blk_nums"]))
     training_body = f"""
   <header class="hero"><span class="eyebrow">03 · MODEL TRAINING REPORT</span>
     <h1>Training the Primary Model: NAFNet</h1>
@@ -640,10 +662,10 @@ blur_level = RandomForest(features(blur))</pre>
   </header>
   <section><h2>NAFNet architecture</h2>
     <div class="grid">
-      {_stat("Width 32", "base channels")}
-      {_stat("12", "middle NAF blocks")}
-      {_stat("2, 2, 4, 8", "encoder blocks")}
-      {_stat("2, 2, 2, 2", "decoder blocks")}
+      {_stat(f"Width {layout['width']}", "base channels")}
+      {_stat(str(layout["middle_blk_num"]), "middle NAF blocks")}
+      {_stat(encoder_blocks, "encoder blocks")}
+      {_stat(decoder_blocks, "decoder blocks")}
       {_stat("SimpleGate", "gating")}
       {_stat("SCA", "channel attention")}
     </div>
@@ -651,13 +673,13 @@ blur_level = RandomForest(features(blur))</pre>
   <section><h2>Training configuration in source code</h2>
     <div class="grid">
       {_stat("208", "default epochs")}
-      {_stat("1", "default batch size")}
+      {_stat("4", "default batch size")}
       {_stat("256 × 256", "training crop")}
-      {_stat("0.001", "learning rate")}
+      {_stat("3e-4 → 1e-7", "cosine learning rate")}
       {_stat("AdamW", "optimizer")}
-      {_stat("L1", "loss")}
+      {_stat("PSNRLoss", "loss")}
     </div>
-    <p>Default seed: 42. The best checkpoint is selected by validation L1.</p>
+    <p>Random initialization, seed 42, random flips and 90° rotations. The best checkpoint is selected by validation PSNR.</p>
   </section>
   <section><h2>Checkpoint</h2>
     <p class="note {"ok" if nafnet_checkpoint_exists else ""}">{html.escape(checkpoint_text)}</p>
@@ -711,6 +733,7 @@ python scripts/evaluate_deblurring.py --method both</pre>
     )
     results_directory = results_csv.parent
     baseline = _read_input_baseline(results_directory)
+    previous = read_previous_nafnet(results_directory)
     checkpoint_info = _read_checkpoint_info(checkpoint_path)
     class_report, confusion = _read_random_forest_details(results_directory)
     epoch = checkpoint_info.get("epoch") if checkpoint_info else None
@@ -723,6 +746,11 @@ python scripts/evaluate_deblurring.py --method both</pre>
             "<tr><th>Blurred input · baseline (unprocessed)</th><td>Reference</td>"
             f"<td>{baseline['images']}</td><td>{baseline['psnr']:.4f}</td>"
             f"<td>{baseline['ssim']:.4f}</td><td>—</td><td>—</td><td>—</td></tr>"
+        )
+    if previous:
+        table_rows.append(
+            "<tr><th>NAFNet · earlier run (SIDD layout)</th><td>For comparison</td>"
+            f"{summary_cells(previous)}</tr>"
         )
     table_rows += [
         "<tr><th>NAFNet · deblurring</th>"
@@ -743,6 +771,14 @@ python scripts/evaluate_deblurring.py --method both</pre>
             f"{delta_span(float(nafnet_row['ssim']) - baseline['ssim'], 4)}. "
             "The model is beneficial only when both values are positive.</p>"
         )
+        if previous and previous["images"] == nafnet_row["images"]:
+            delta_note += (
+                '<p class="muted">Compared with the earlier run, PSNR changed by '
+                f"{delta_span(float(nafnet_row['psnr']) - float(previous['psnr']), 2, ' dB')}. "
+                "The layout, loss, optimizer settings, augmentation, and learning-rate "
+                "schedule changed together, so the difference cannot be attributed to "
+                "any single change.</p>"
+            )
     else:
         delta_note = ""
 
@@ -750,7 +786,7 @@ python scripts/evaluate_deblurring.py --method both</pre>
         details = []
         if "epoch" in checkpoint_info:
             details.append(
-                f"best checkpoint (lowest validation L1) saved at <b>epoch {int(checkpoint_info['epoch'])}</b>"
+                f"best checkpoint (highest validation PSNR) saved at <b>epoch {int(checkpoint_info['epoch'])}</b>"
             )
         if "valid_psnr" in checkpoint_info:
             details.append(f"validation PSNR {checkpoint_info['valid_psnr']:.2f} dB")
@@ -772,6 +808,8 @@ python scripts/evaluate_deblurring.py --method both</pre>
                 "ssim": f"{baseline['ssim']:.4f}",
             }
         )
+    if previous:
+        chart_rows.append({**previous, "label": "NAFNet, earlier run"})
     if nafnet_row:
         chart_rows.append({**nafnet_row, "label": "NAFNet"})
     findings = _evaluation_findings(nafnet_row, baseline, checkpoint_info, class_report)

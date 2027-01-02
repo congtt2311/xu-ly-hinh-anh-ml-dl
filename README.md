@@ -88,13 +88,24 @@ python scripts\train_nafnet.py --resume weights\nafnet-gopro-w32-scratch-latest.
 
 The curve and one row per epoch are saved as `results/<name>_history.png` and `.csv`.
 
-Default checkpoints:
+Checkpoints:
 
-- NAFNet used by the app and evaluation: `weights/NAFNet-run7-ep23.pth`. We trained it from scratch on GoPro, but with the block layout of the SIDD config (`--arch sidd-w32`), so it is not the official NAFNet-GoPro-width32 model.
-- New NAFNet training runs: `weights/nafnet-gopro-w32-scratch.pth`, with the GoPro layout (`--arch gopro-w32`, the default). Training stops with an error instead of overwriting an existing file.
+- NAFNet used by the app and evaluation: `weights/nafnet-gopro-w32-scratch.pth`. We trained it from random initialization with the block layout of the official GoPro width-32 config (`--arch gopro-w32`, the default); no pretrained weights were used.
+- Earlier NAFNet run: `weights/NAFNet-run7-ep23.pth`. It used the block layout of the SIDD config, so pass `--arch sidd-w32` when evaluating it.
+- New training runs need another name with `--output`: training stops with an error instead of overwriting an existing file.
 - Random Forest: `checkpoints/random_forest_blur_classifier.joblib`
 
 ## 6. Evaluation and demo
+
+Results on the 1,111 GoPro test images (SSIM: scikit-image default):
+
+| Restoration | PSNR (dB) | SSIM | Time per image |
+|---|---:|---:|---:|
+| Blurred input, unprocessed | 25.64 | 0.779 | |
+| NAFNet, earlier run (SIDD layout, L1 loss) | 27.15 | 0.825 | 1.67 s |
+| **NAFNet, current (GoPro layout, PSNRLoss)** | **29.77** | **0.890** | 2.36 s |
+
+The current model improves 1,107 of the 1,111 images. With the 3D SSIM used by the official NAFNet code, its SSIM is 0.929. The authors report 32.87 dB for their width-32 model, trained on 16 times as many image patches. Random Forest reaches an accuracy of 0.599 and a Macro-F1 of 0.597.
 
 Evaluate both algorithms on the same test set:
 
@@ -110,7 +121,7 @@ Select one algorithm with `--method nafnet` or `--method random_forest`. Generat
 python scripts\evaluate_deblurring.py --method both --demo --limit 3
 ```
 
-Results are saved to `results/gopro_test_metrics.csv` and `results/gopro_test_metrics_summary.csv`. PSNR/SSIM apply only to NAFNet; accuracy/Macro-F1 apply only to Random Forest.
+Results are saved to `results/gopro_test_metrics.csv` and `results/gopro_test_metrics_summary.csv`, replacing the previous ones; use `--output` to keep both. The earlier run is kept in `results/gopro_test_metrics_run7*.csv`. PSNR/SSIM apply only to NAFNet; accuracy/Macro-F1 apply only to Random Forest.
 
 Generate a confusion matrix and per-class report:
 

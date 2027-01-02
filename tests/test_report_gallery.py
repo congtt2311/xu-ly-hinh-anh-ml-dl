@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from PIL import Image
 
 from src.report import (
+    PREVIOUS_SUMMARY_NAME,
     _dataset_gallery,
     _read_results,
     generate_multipage_report,
@@ -85,6 +86,33 @@ class DatasetGalleryTests(unittest.TestCase):
         self.assertIn("0.8000", evaluation_html)
         self.assertIn("0.7500", evaluation_html)
         self.assertIn("should not be ranked using a shared metric", evaluation_html)
+
+    def test_earlier_nafnet_run_is_shown_beside_the_current_one(self) -> None:
+        header = "model,images,mean_psnr_db,mean_ssim,mean_inference_ms\n"
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            results_csv = root / "summary.csv"
+            results_csv.write_text(header + "nafnet,10,29.5,0.89,40\n", encoding="utf-8")
+            (root / PREVIOUS_SUMMARY_NAME).write_text(
+                header + "nafnet,10,27.25,0.82,30\n", encoding="utf-8"
+            )
+            (root / "gopro_test_input_baseline_summary.csv").write_text(
+                "model,images,mean_psnr_db,mean_ssim\nblur_input,10,25.5,0.78\n",
+                encoding="utf-8",
+            )
+            report_index = generate_multipage_report(
+                results_csv=results_csv,
+                report_directory=root / "report",
+                manifest_path=root / "missing_manifest.csv",
+                checkpoint_path=root / "missing_checkpoint.pth",
+            )
+            evaluation_html = (
+                report_index.parent / "04_model_evaluation_report.html"
+            ).read_text(encoding="utf-8")
+
+        self.assertIn("27.2500", evaluation_html)
+        self.assertIn("+2.25 dB", evaluation_html)
+        self.assertEqual(evaluation_html.count("NAFNet, earlier run"), 2)
 
     def test_wiener_summary_is_not_presented_as_a_current_model_result(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:

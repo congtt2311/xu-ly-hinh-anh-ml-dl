@@ -32,9 +32,10 @@ NAFNET_ARCHS = {
 }
 
 # Checkpoint used by the app and the evaluation script, with the layout it was
-# trained with: our run 7, epoch 23, trained from scratch on GoPro.
-NAFNET_CHECKPOINT_PATH = ROOT / "weights" / "NAFNet-run7-ep23.pth"
-NAFNET_CHECKPOINT_ARCH = "sidd-w32"
+# trained with: trained by us from scratch on GoPro for 208 epochs. The earlier
+# run, NAFNet-run7-ep23.pth, needs the "sidd-w32" layout.
+NAFNET_CHECKPOINT_PATH = ROOT / "weights" / "nafnet-gopro-w32-scratch.pth"
+NAFNET_CHECKPOINT_ARCH = "gopro-w32"
 
 # Defaults for new training runs.
 NAFNET_TRAIN_ARCH = "gopro-w32"

@@ -200,7 +200,6 @@ def plot_history(
         fontweight="bold",
     )
     psnr_axis.set_ylabel("PSNR (dB)")
-    psnr_axis.legend(frameon=False, loc="lower right")
     rate_axis.plot(
         [row["epoch"] for row in rows],
         [float(row["learning_rate"]) for row in rows],
@@ -213,6 +212,9 @@ def plot_history(
     for axis in (psnr_axis, rate_axis):
         axis.grid(color="#e6e6e6")
         axis.spines[["top", "right"]].set_visible(False)
+        axis.xaxis.get_major_locator().set_params(integer=True)
+    # Below the plots, where it cannot cover the blurred-input line.
+    figure.legend(frameon=False, loc="outside lower center", ncols=3)
     figure.savefig(plot_path, dpi=150)
     plt.close(figure)
 

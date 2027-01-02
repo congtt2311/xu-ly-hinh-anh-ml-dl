@@ -53,7 +53,7 @@ Main components:
 ## 6. Technology Constraints
 
 - **Language/libraries:** Python, PyTorch, scikit-learn, OpenCV, NumPy, scikit-image, Pillow, and Streamlit.
-- **NAFNet checkpoint:** `weights/NAFNet-GoPro-width32.pth`.
+- **NAFNet checkpoint:** `weights/nafnet-gopro-w32-scratch.pth`, trained by the group from random initialization.
 - **Random Forest checkpoint:** `checkpoints/random_forest_blur_classifier.joblib`.
 - Random Forest blur labels are proxy labels derived from paired blurred/sharp-image MSE; both classification thresholds are calculated from the training split. Sharp images are not used at prediction time.
 - Launch the interface with:
@@ -68,7 +68,7 @@ Main components:
 
 1. **NAFNet — image restoration**
    - An encoder-decoder network with NAFBlocks, SimpleGate, SCA, and skip connections.
-   - Learns a direct mapping from blurred images to sharp images using L1 loss.
+   - Learns a direct mapping from blurred images to sharp images using PSNRLoss (negative PSNR).
 
 2. **Random Forest — blur-severity classification**
    - Uses brightness, Laplacian variance, and gradient features from the blurred image.

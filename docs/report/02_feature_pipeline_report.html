@@ -76,7 +76,7 @@ td.diag{background:#dbeafe;font-weight:700;color:var(--ink)}
   </header>
   <section><h2>Data flow</h2><div class="steps">
     <div class="step"><b>1. Load image pairs</b> — blurred/sharp RGB images are normalized to [0, 1].</div>
-    <div class="step"><b>2. Training crop</b> — apply synchronized random 256×256 crops to blurred/sharp images; validation uses full images.</div>
+    <div class="step"><b>2. Training crop</b> — apply the same random 256×256 crop, flips, and 90° rotation to both images of a pair; validation uses full images.</div>
     <div class="step"><b>3. NAFNet</b> — an encoder-decoder with NAFBlocks, SimpleGate, and simplified channel attention predicts the restored image.</div>
     <div class="step"><b>4. Random Forest</b> — extracts brightness, Laplacian, and gradient features to classify blur severity.</div>
     <div class="step"><b>5. Evaluation</b> — use PSNR/SSIM for NAFNet and accuracy/Macro-F1 for Random Forest.</div>
@@ -87,7 +87,7 @@ blur_level = RandomForest(features(blur))</pre>
     <p>Random Forest classification reports blur severity, not deblurring output, and should not be compared with NAFNet using PSNR/SSIM.</p>
     <p class="muted">Training: <code>scripts/train_nafnet.py</code> and <code>scripts/train_blur_classifier.py</code>; evaluation: <code>scripts/evaluate_deblurring.py</code>.</p>
   </section>
-  <footer class="footer">Image processing project report · Generated 2026-12-12</footer>
+  <footer class="footer">Image processing project report · Generated 2027-01-02</footer>
 </main>
 </body>
 </html>

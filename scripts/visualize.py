@@ -15,7 +15,7 @@ import pandas as pd
 from sklearn.metrics import confusion_matrix, precision_recall_fscore_support
 
 from config import IMAGE_OUTPUT_PATH, RESULTS_PATH
-from src.report import generate_multipage_report
+from src.report import PREVIOUS_SUMMARY_NAME, generate_multipage_report
 from src.blur_classifier import BLUR_LEVELS
 
 for stream in (sys.stdout, sys.stderr):
@@ -30,30 +30,61 @@ if not summary_path.is_file():
         "Run scripts/evaluate_deblurring.py first."
     )
 
-results = pd.read_csv(summary_path)
-nafnet_results = results.loc[results["model"] == "nafnet"]
 IMAGE_OUTPUT_PATH.mkdir(parents=True, exist_ok=True)
 
-if not nafnet_results.empty and nafnet_results["mean_psnr_db"].notna().any():
-    row = nafnet_results.iloc[0]
-    for column, title, ylabel, filename, limit in (
-        ("mean_psnr_db", "NAFNet PSNR", "PSNR (dB)", "psnr_comparison.png", None),
-        ("mean_ssim", "NAFNet SSIM", "SSIM", "ssim_comparison.png", (0, 1)),
+
+def plot_restoration(bars, title, ylabel, decimals, filename):
+    """Draw one bar per restoration result; the last bar is the current model."""
+    figure, axis = plt.subplots(figsize=(7, 4.5), constrained_layout=True)
+    colours = ["#94a3b8"] * (len(bars) - 1) + ["#257de0"]
+    drawn = axis.bar([name for name, _ in bars], [value for _, value in bars], 0.6, color=colours)
+    axis.bar_label(
+        drawn,
+        [f"{value:.{decimals}f}".replace(".", ",") for _, value in bars],
+        padding=4,
+        fontsize=12,
+        fontweight="bold",
+    )
+    axis.set_title(title, loc="left", fontweight="bold")
+    axis.set_ylabel(ylabel)
+    axis.margins(y=0.12)
+    axis.spines[["top", "right"]].set_visible(False)
+    figure.savefig(IMAGE_OUTPUT_PATH / filename, dpi=300)
+    plt.close(figure)
+
+
+def restoration_bars(column):
+    """Blurred input, earlier run and current model, for the files that exist."""
+    bars = []
+    for path, model, name in (
+        (RESULTS_PATH / "gopro_test_input_baseline_summary.csv", "blur_input", "Ảnh mờ đầu vào"),
+        (RESULTS_PATH / PREVIOUS_SUMMARY_NAME, "nafnet", "NAFNet lần trước"),
+        (summary_path, "nafnet", "NAFNet hiện tại"),
     ):
-        value = row[column]
-        if pd.isna(value):
+        if not path.is_file():
             continue
-        plt.figure(figsize=(7, 4))
-        plt.bar(["NAFNet"], [float(value)])
-        plt.title(title)
-        plt.ylabel(ylabel)
-        if limit:
-            plt.ylim(*limit)
-        plt.tight_layout()
-        plt.savefig(IMAGE_OUTPUT_PATH / filename, dpi=300)
-        plt.close()
-else:
-    print("No NAFNet restoration metrics available; skipped PSNR/SSIM charts.")
+        table = pd.read_csv(path)
+        row = table.loc[table["model"] == model]
+        if not row.empty and pd.notna(row.iloc[0][column]):
+            bars.append((name, float(row.iloc[0][column]), int(row.iloc[0]["images"])))
+    if not bars or bars[-1][0] != "NAFNet hiện tại":
+        return [], 0
+    images = bars[-1][2]  # compare only results measured on the same number of images
+    return [(name, value) for name, value, count in bars if count == images], images
+
+
+for column, metric, ylabel, decimals, filename in (
+    ("mean_psnr_db", "PSNR", "PSNR (dB)", 2, "psnr_comparison.png"),
+    ("mean_ssim", "SSIM", "SSIM", 3, "ssim_comparison.png"),
+):
+    bars, images = restoration_bars(column)
+    if not bars:
+        print(f"No NAFNet {metric} available; skipped {filename}.")
+        continue
+    count = f"{images:,}".replace(",", ".")
+    plot_restoration(
+        bars, f"{metric} trung bình trên {count} ảnh test GoPro", ylabel, decimals, filename
+    )
 
 if not per_image_path.is_file():
     raise FileNotFoundError(
